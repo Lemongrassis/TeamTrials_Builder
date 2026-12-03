@@ -11,7 +11,7 @@
 ![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6?logo=typescript&logoColor=white)
 ![Tailwind](https://img.shields.io/badge/Tailwind-4-38BDF8?logo=tailwindcss&logoColor=white)
 
-### 🐎 **[Open the app →](https://dualchimerra.github.io/TeamTrials_Builder/)**
+### 🐎 **[Open the app →](https://lemongrassis.github.io/TeamTrials_Builder/)**
 
 </div>
 
