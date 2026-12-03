@@ -3,6 +3,11 @@ import { setValues } from '../scoring/value'
 
 const base = import.meta.env.BASE_URL
 
+// Data files change without the page changing (e.g. a new top-100 capture), and a hard reload
+// doesn't refresh fetch() requests. 'no-cache' revalidates with the server each load: an
+// unchanged file costs a tiny 304, a changed one is downloaded fresh.
+const getData = (path: string) => fetch(`${base}data/${path}`, { cache: 'no-cache' })
+
 export interface GameData {
   cards: Card[]
   skills: Record<string, Skill>
@@ -16,7 +21,7 @@ let cache: Promise<GameData> | null = null
 
 async function optional<T>(path: string): Promise<T | null> {
   try {
-    const r = await fetch(`${base}data/${path}`)
+    const r = await getData(path)
     return r.ok ? ((await r.json()) as T) : null
   } catch {
     return null
@@ -26,7 +31,7 @@ async function optional<T>(path: string): Promise<T | null> {
 export function loadGameData(): Promise<GameData> {
   if (cache) return cache
   cache = (async () => {
-    const [dsRes, skRes] = await Promise.all([fetch(`${base}data/dataset.json`), fetch(`${base}data/skills.json`)])
+    const [dsRes, skRes] = await Promise.all([getData('dataset.json'), getData('skills.json')])
     if (!dsRes.ok) throw new Error(`dataset.json ${dsRes.status}`)
     if (!skRes.ok) throw new Error(`skills.json ${skRes.status}`)
     const ds: Dataset = await dsRes.json()
