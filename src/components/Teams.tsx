@@ -1,8 +1,8 @@
-import { useCallback, useMemo, useRef, useState } from 'react'
-import type { Card, Category, Grade, Skill, Style, TtMeta } from '../types'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import type { Card, Category, Grade, OwnedState, Skill, Style, TtMeta } from '../types'
 import { CATEGORIES, CATEGORY_LABEL, STYLE_LABEL, STYLES } from '../types'
-import { useRoster, defaultOwnedState, type SlotOverride } from '../state/store'
-import { buildAllTeams, effectiveApt, type Candidate } from '../scoring/optimizer'
+import { useRoster, defaultOwnedState, type CustomSlot } from '../state/store'
+import { buildAllTeams, effectiveApt } from '../scoring/optimizer'
 import { evalCard, type CardEval, type MatchedSkill } from '../scoring/classify'
 import { buildMetaIndex, popRank, type MetaIndex } from '../data/meta'
 import { skillIcon } from '../data/load'
@@ -26,7 +26,7 @@ type AptOf = (card: Card, style: Style) => Grade
 // Drag payload shared across all team panels (a horse dragged from one slot to another).
 interface DragInfo {
   category: Category
-  slotStyle: Style // the slot's auto-assigned style = override key
+  idx: number // slot index within the team
   cardId: number
 }
 // A slot's drop target identity + the handler the panel binds for it.
@@ -41,7 +41,6 @@ interface DisplaySlot {
   card?: Card
   eval?: CardEval
   empty?: boolean
-  overridden?: boolean
 }
 
 // Compact gold/normal counts, now including the bracketed ("low") tiers so they
@@ -131,52 +130,134 @@ function WhyPanel({ slot, category, aptOf }: { slot: DisplaySlot; category: Cate
   )
 }
 
-// An alternative horse offered in the swap list, with its aptitude grade and
-// (when known) its top-100 popularity rank for this race+style slot.
-type Alt = { c: Candidate; grade: Grade; pop?: number }
+// Why a horse would not be auto-picked for this slot (shown, but still selectable).
+function aptIssues(card: Card, style: Style, category: Category, aptOf: AptOf, minRank: number, requireSurface: boolean): string[] {
+  const out: string[] = []
+  const sg = aptOf(card, style)
+  if (gradeRank(sg) > minRank) out.push(`Style ${sg}`)
+  if (category !== 'dirt') {
+    const dg = distGrade(card, category)
+    if (gradeRank(dg) > minRank) out.push(`Dist ${dg}`)
+    if (requireSurface && gradeRank(card.apt.turf) > minRank) out.push(`Turf ${card.apt.turf}`)
+  } else if (requireSurface && gradeRank(card.apt.dirt) > minRank) out.push(`Dirt ${card.apt.dirt}`)
+  return out
+}
 
-// Dropdown listing alternative horses for a style (incl. off-main-style ones, marked with grade).
-function SwapDropdown({ alternatives, currentId, overridden, onPick, onClose }: { alternatives: Alt[]; currentId?: number; overridden: boolean; onPick: (cardId: number | null) => void; onClose: () => void }) {
+interface PickerCtx {
+  category: Category
+  cards: Card[]
+  owned: Record<number, OwnedState>
+  evalFor: EvalFor
+  aptOf: AptOf
+  minRank: number
+  requireSurface: boolean
+  metaIndex: MetaIndex
+  prioritizePopular: boolean
+  teamIds: number[] // horses in THIS team
+  elsewhere: Map<number, Category> // horses in OTHER teams → their category
+  uniqueAcrossTeams: boolean
+}
+
+type PickRow = { card: Card; ev: CardEval; grade: Grade; pop?: number; tags: string[]; warn: boolean }
+
+const PICKER_LIMIT = 60
+
+// Pick ANY horse for a slot: searchable, every owned horse (optionally the whole
+// dataset). Horses the optimizer would skip are listed below with the reason.
+function HorsePicker({ ctx, style, currentId, onPick, onClose }: { ctx: PickerCtx; style: Style; currentId?: number; onPick: (cardId: number | null) => void; onClose: () => void }) {
+  const [q, setQ] = useState('')
+  const [showAll, setShowAll] = useState(false)
+
+  const rows = useMemo(() => {
+    const needle = q.trim().toLowerCase()
+    const out: PickRow[] = []
+    for (const card of ctx.cards) {
+      if (card.cardId === currentId) continue
+      const st = ctx.owned[card.cardId]
+      const isOwned = !!st?.owned
+      if (!isOwned && !showAll) continue
+      if (needle && !`${card.name} ${card.title}`.toLowerCase().includes(needle)) continue
+      const tags = aptIssues(card, style, ctx.category, ctx.aptOf, ctx.minRank, ctx.requireSurface)
+      if (!isOwned) tags.push('Not owned')
+      if (st && (st.lockedGlobal || st.lockedCategories.includes(ctx.category))) tags.push('Locked')
+      const where = ctx.elsewhere.get(card.cardId)
+      const inTeam = ctx.teamIds.includes(card.cardId)
+      if (inTeam) tags.push('In this team · swap')
+      else if (where) tags.push(ctx.uniqueAcrossTeams ? `In ${CATEGORY_LABEL[where]} · move` : `Also in ${CATEGORY_LABEL[where]}`)
+      out.push({
+        card,
+        ev: ctx.evalFor(card, style),
+        grade: ctx.aptOf(card, style),
+        pop: popRank(ctx.metaIndex, ctx.category, style, card.cardId),
+        tags,
+        warn: tags.some((t) => !t.startsWith('Also in')),
+      })
+    }
+    out.sort(
+      (a, b) =>
+        Number(a.warn) - Number(b.warn) ||
+        (ctx.prioritizePopular ? (a.pop ?? 999) - (b.pop ?? 999) : 0) ||
+        b.ev.score - a.ev.score,
+    )
+    return out
+  }, [ctx, style, currentId, q, showAll])
+
+  const shown = rows.slice(0, PICKER_LIMIT)
   return (
     <>
       <div className="fixed inset-0 z-20" onClick={onClose} />
-      <div className="absolute right-0 top-full z-30 mt-1.5 max-h-80 w-72 overflow-auto rounded-xl border border-border bg-surface-2 p-1 shadow-xl">
-        {overridden && (
-          <button onClick={() => { onPick(null); onClose() }} className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-[12px] text-brand hover:bg-white/[0.05]">
-            ↺ Auto (best pick)
-          </button>
-        )}
-        {alternatives.length === 0 && <div className="px-2 py-3 text-center text-[11px] text-faint">No other eligible horse for this style.</div>}
-        {alternatives.map(({ c, grade, pop }) => (
-          <button
-            key={c.card.cardId}
-            onClick={() => { onPick(c.card.cardId); onClose() }}
-            className={`flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-white/[0.05] ${c.card.cardId === currentId ? 'bg-accent-soft' : ''}`}
-          >
-            <Avatar card={c.card} size={26} />
-            <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-1.5">
-                <span className="truncate text-[12px] text-text">{c.card.name}</span>
-                {pop != null && (
-                  <span
-                    title={`#${pop + 1} most-used here in the top-100`}
-                    className="shrink-0 rounded bg-brand/15 px-1 text-[9.5px] font-bold uppercase text-brand"
-                  >
-                    Meta #{pop + 1}
-                  </span>
-                )}
+      <div className="absolute right-0 top-full z-30 mt-1.5 flex max-h-[26rem] w-80 flex-col rounded-xl border border-border bg-surface-2 shadow-xl">
+        <div className="space-y-1.5 border-b border-border p-2">
+          <input
+            autoFocus
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            placeholder="Search any horse…"
+            className="w-full rounded-lg border border-border bg-surface px-2 py-1 text-[12px] text-text outline-none focus:border-brand"
+          />
+          <div className="flex items-center justify-between text-[11px] text-faint">
+            <label className="flex cursor-pointer items-center gap-1.5">
+              <input type="checkbox" checked={showAll} onChange={(e) => setShowAll(e.target.checked)} />
+              Include not-owned
+            </label>
+            <button onClick={() => { onPick(null); onClose() }} className="hover:text-text">Leave empty</button>
+          </div>
+        </div>
+        <div className="overflow-auto p-1">
+          {shown.length === 0 && <div className="px-2 py-3 text-center text-[11px] text-faint">No horse matches.</div>}
+          {shown.map(({ card, ev, grade, pop, tags, warn }) => (
+            <button
+              key={card.cardId}
+              onClick={() => { onPick(card.cardId); onClose() }}
+              className={`flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-white/[0.05] ${warn ? 'opacity-70 hover:opacity-100' : ''}`}
+            >
+              <Avatar card={card} size={26} />
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-1.5">
+                  <span className="truncate text-[12px] text-text">{card.name}</span>
+                  {pop != null && (
+                    <span title={`#${pop + 1} most-used here in the top-100`} className="shrink-0 rounded bg-brand/15 px-1 text-[9.5px] font-bold uppercase text-brand">
+                      Meta #{pop + 1}
+                    </span>
+                  )}
+                </div>
+                <div className="truncate text-[10px] text-faint">
+                  {tags.length > 0 ? <span className={warn ? 'text-bad' : ''}>{tags.join(' · ')}</span> : card.title}
+                </div>
               </div>
-              <div className="truncate text-[10px] text-faint">{c.card.title}</div>
-            </div>
-            <span title={`${STYLE_LABEL[c.style]} aptitude`} className={gradeRank(grade) <= 2 ? 'text-good' : 'text-faint'}>
-              <GradeBadge grade={grade} />
-            </span>
-            <span className="shrink-0">
-              <Counts ev={c.eval} />
-            </span>
-            <span className="shrink-0 text-[13px] font-semibold text-text">{c.eval.score}</span>
-          </button>
-        ))}
+              <span title={`${STYLE_LABEL[style]} aptitude`}>
+                <GradeBadge grade={grade} />
+              </span>
+              <span className="shrink-0">
+                <Counts ev={ev} />
+              </span>
+              <span className="w-9 shrink-0 text-right text-[13px] font-semibold text-text">{ev.score}</span>
+            </button>
+          ))}
+          {rows.length > PICKER_LIMIT && (
+            <div className="px-2 py-2 text-center text-[11px] text-faint">+{rows.length - PICKER_LIMIT} more — type to search</div>
+          )}
+        </div>
       </div>
     </>
   )
@@ -233,7 +314,13 @@ function StylePicker({ current, onPick, onClose }: { current: Style; onPick: (st
   )
 }
 
-function SlotCard({ slot, category, idx, alternatives, minRank, aptOf, dnd, onSet }: { slot: DisplaySlot; category: Category; idx: number; alternatives: Alt[]; minRank: number; aptOf: AptOf; dnd: SlotDnD; onSet: (patch: SlotOverride | null) => void }) {
+interface SlotActions {
+  pick: (cardId: number | null) => void
+  setStyle: (style: Style) => void
+  dnd: SlotDnD
+}
+
+function SlotCard({ slot, category, idx, ctx, aptOf, minRank, act }: { slot: DisplaySlot; category: Category; idx: number; ctx: PickerCtx; aptOf: AptOf; minRank: number; act: SlotActions }) {
   const [whyOpen, setWhyOpen] = useState(false)
   const [swapOpen, setSwapOpen] = useState(false)
   const [styleOpen, setStyleOpen] = useState(false)
@@ -241,18 +328,19 @@ function SlotCard({ slot, category, idx, alternatives, minRank, aptOf, dnd, onSe
   const card = slot.card!
   const ev = slot.eval!
   const miniBtn = 'rounded-md border border-border px-2 py-0.5 text-[11px] text-faint hover:text-text'
+  const issues = aptIssues(card, slot.style, category, aptOf, minRank, ctx.requireSurface)
 
   return (
     <div
       draggable
-      onDragStart={(e) => { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', String(card.cardId)); dnd.onDragStart?.() }}
+      onDragStart={(e) => { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', String(card.cardId)); act.dnd.onDragStart?.() }}
       onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'move' }}
       onDragEnter={() => setDragOver(true)}
       onDragLeave={() => setDragOver(false)}
-      onDrop={(e) => { e.preventDefault(); setDragOver(false); dnd.onDrop() }}
+      onDrop={(e) => { e.preventDefault(); setDragOver(false); act.dnd.onDrop() }}
       className={`group relative cursor-grab rounded-[13px] border bg-surface p-3.5 active:cursor-grabbing ${dragOver ? 'border-brand ring-1 ring-brand/40' : 'border-border'}`}
     >
-      <button onClick={() => onSet({ card: 'empty' })} title="Leave this slot empty" className="absolute right-2 top-2 grid h-5 w-5 place-items-center rounded text-faint hover:bg-white/10 hover:text-text">
+      <button onClick={() => act.pick(null)} title="Leave this slot empty" className="absolute right-2 top-2 grid h-5 w-5 place-items-center rounded text-faint hover:bg-white/10 hover:text-text">
         ✕
       </button>
       <div className="flex items-start gap-3">
@@ -260,30 +348,26 @@ function SlotCard({ slot, category, idx, alternatives, minRank, aptOf, dnd, onSe
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2 pr-6">
             {idx === 0 && <span className="shrink-0 rounded border border-brand/50 px-1 text-[10px] font-bold uppercase text-brand">Ace</span>}
-            {slot.overridden && <span className="shrink-0 rounded bg-white/10 px-1 text-[10px] font-bold uppercase text-muted" title="Manually set">Pinned</span>}
             <span className="min-w-0 flex-1 truncate text-[14px] font-semibold text-text" title={card.name}>
               {card.name}
             </span>
             <span className="shrink-0 text-[19px] font-semibold leading-none text-text">{ev.score}</span>
           </div>
           {card.title && <div className="truncate text-[11.5px] text-faint">{card.title}</div>}
+          {issues.length > 0 && <div className="truncate text-[10.5px] text-bad" title="Below your minimum aptitude">⚠ {issues.join(' · ')}</div>}
           <div className="mt-2 flex items-center gap-2.5">
             <div className="relative">
               <button onClick={() => setStyleOpen((v) => !v)} title="Change running style" className="-ml-0.5">
                 <StyleBadge style={slot.style} full />
               </button>
-              {styleOpen && (
-                <StyleSwitcher card={card} current={slot.style} aptOf={aptOf} minRank={minRank} onPick={(style) => onSet({ style })} onClose={() => setStyleOpen(false)} />
-              )}
+              {styleOpen && <StyleSwitcher card={card} current={slot.style} aptOf={aptOf} minRank={minRank} onPick={act.setStyle} onClose={() => setStyleOpen(false)} />}
             </div>
             <Counts ev={ev} />
             <div className="ml-auto flex items-center gap-1.5">
               <button onClick={() => setWhyOpen((v) => !v)} className={miniBtn}>Why</button>
               <div className="relative">
                 <button onClick={() => setSwapOpen((v) => !v)} className={miniBtn}>Swap</button>
-                {swapOpen && (
-                  <SwapDropdown alternatives={alternatives} currentId={card.cardId} overridden={!!slot.overridden} onPick={(id) => onSet(id == null ? null : { card: id })} onClose={() => setSwapOpen(false)} />
-                )}
+                {swapOpen && <HorsePicker ctx={ctx} style={slot.style} currentId={card.cardId} onPick={act.pick} onClose={() => setSwapOpen(false)} />}
               </div>
             </div>
           </div>
@@ -303,7 +387,7 @@ function SlotCard({ slot, category, idx, alternatives, minRank, aptOf, dnd, onSe
   )
 }
 
-function EmptySlot({ style, alternatives, dnd, onSet }: { style: Style; alternatives: Alt[]; dnd: SlotDnD; onSet: (patch: SlotOverride | null) => void }) {
+function EmptySlot({ style, ctx, act }: { style: Style; ctx: PickerCtx; act: SlotActions }) {
   const [swapOpen, setSwapOpen] = useState(false)
   const [styleOpen, setStyleOpen] = useState(false)
   const [dragOver, setDragOver] = useState(false)
@@ -312,75 +396,37 @@ function EmptySlot({ style, alternatives, dnd, onSet }: { style: Style; alternat
       onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'move' }}
       onDragEnter={() => setDragOver(true)}
       onDragLeave={() => setDragOver(false)}
-      onDrop={(e) => { e.preventDefault(); setDragOver(false); dnd.onDrop() }}
+      onDrop={(e) => { e.preventDefault(); setDragOver(false); act.dnd.onDrop() }}
       className={`flex flex-col items-center justify-center gap-2 rounded-[13px] border border-dashed bg-surface/40 p-6 ${dragOver ? 'border-brand ring-1 ring-brand/40' : 'border-border'}`}
     >
       <div className="relative">
         <button onClick={() => setStyleOpen((v) => !v)} title="Change running style for this slot">
           <StyleBadge style={style} full />
         </button>
-        {styleOpen && <StylePicker current={style} onPick={(s) => onSet({ style: s })} onClose={() => setStyleOpen(false)} />}
+        {styleOpen && <StylePicker current={style} onPick={act.setStyle} onClose={() => setStyleOpen(false)} />}
       </div>
       <div className="text-[12px] text-faint">Empty slot</div>
-      <div className="relative flex items-center gap-1.5">
+      <div className="relative">
         <button onClick={() => setSwapOpen((v) => !v)} className="rounded-md border border-border px-2 py-0.5 text-[11px] text-muted hover:text-text">Add horse</button>
-        <button onClick={() => onSet(null)} className="rounded-md border border-border px-2 py-0.5 text-[11px] text-brand hover:text-text">Auto</button>
-        {swapOpen && (
-          <SwapDropdown alternatives={alternatives} overridden={false} onPick={(id) => id != null && onSet({ card: id })} onClose={() => setSwapOpen(false)} />
-        )}
+        {swapOpen && <HorsePicker ctx={ctx} style={style} onPick={(id) => id != null && act.pick(id)} onClose={() => setSwapOpen(false)} />}
       </div>
     </div>
   )
 }
 
-function TeamPanel({ category, autoSlots, candidates, ov, globalCardById, evalFor, aptOf, minRank, metaIndex, prioritizePopular, blockedIds, uniqueAcrossTeams, onSet, onDragStart, onDrop }: {
+function TeamPanel({ category, slots, custom, ctx, aptOf, minRank, slotActions, onReset }: {
   category: Category
-  autoSlots: { card: Card; style: Style }[]
-  candidates: Candidate[]
-  ov: Partial<Record<Style, SlotOverride>> | undefined
-  globalCardById: Map<number, Card>
-  evalFor: EvalFor
+  slots: DisplaySlot[]
+  custom: boolean
+  ctx: PickerCtx
   aptOf: AptOf
   minRank: number
-  metaIndex: MetaIndex
-  prioritizePopular: boolean
-  blockedIds: Set<number> // cards already used in OTHER teams (unique mode)
-  uniqueAcrossTeams: boolean
-  onSet: (slotStyle: Style, patch: SlotOverride | null) => void
-  onDragStart: (slotStyle: Style, cardId: number) => void
-  onDrop: (slotStyle: Style) => void
+  slotActions: (i: number) => SlotActions
+  onReset: () => void
 }) {
-  // Resolve each auto slot through its override (card / style / empty).
-  // Overrides may reference ANY card (e.g. one dragged in from another race),
-  // so resolve against the global card map, not just this category's candidates.
-  const slots: DisplaySlot[] = autoSlots.map((auto) => {
-    const o = ov?.[auto.style]
-    const style = o?.style ?? auto.style
-    if (o?.card === 'empty') return { style, empty: true, overridden: true }
-    const card = typeof o?.card === 'number' ? globalCardById.get(o.card) ?? auto.card : auto.card
-    return { style, card, eval: evalFor(card, style), overridden: !!o }
-  })
-
-  const total = slots.reduce((s, x) => s + (x.eval?.score ?? 0), 0)
-  const dupStyle = new Set(slots.filter((s) => !s.empty).map((s) => s.style)).size < slots.filter((s) => !s.empty).length
-  const usedIds = slots.filter((s) => s.card).map((s) => s.card!.cardId)
-
-  const altsFor = (style: Style, currentId?: number): Alt[] =>
-    candidates
-      .filter(
-        (c) =>
-          c.style === style &&
-          c.card.cardId !== currentId &&
-          !usedIds.includes(c.card.cardId) &&
-          !(uniqueAcrossTeams && blockedIds.has(c.card.cardId)), // not already in another team
-      )
-      .map((c) => ({ c, grade: aptOf(c.card, style), pop: popRank(metaIndex, category, style, c.card.cardId) }))
-      .sort((a, b) =>
-        prioritizePopular
-          ? (a.pop ?? 999) - (b.pop ?? 999) || b.c.eval.score - a.c.eval.score
-          : b.c.eval.score - a.c.eval.score,
-      )
-      .slice(0, 16)
+  const filled = slots.filter((s) => !s.empty)
+  const total = filled.reduce((s, x) => s + (x.eval?.score ?? 0), 0)
+  const dupStyle = new Set(filled.map((s) => s.style)).size < filled.length
 
   return (
     <section className="rounded-2xl border border-border bg-surface/40 p-4">
@@ -388,54 +434,62 @@ function TeamPanel({ category, autoSlots, candidates, ov, globalCardById, evalFo
         <div className="flex items-baseline gap-2.5">
           <h2 className="text-[15px] font-semibold text-text">{CATEGORY_LABEL[category]}</h2>
           <span className="text-[11px] text-faint">{CATEGORY_METERS[category]}</span>
+          {custom && (
+            <span className="rounded bg-white/10 px-1 text-[10px] font-bold uppercase text-muted" title="Set by hand — the optimizer won't change it">
+              Custom
+            </span>
+          )}
           {dupStyle && <span className="text-[11px] text-bad">· duplicate running styles</span>}
         </div>
-        <div className="flex items-baseline gap-1">
-          <span className="text-[18px] font-semibold text-text">{total}</span>
-          <span className="text-[10px] uppercase tracking-wide text-faint">pts</span>
+        <div className="flex items-center gap-3">
+          {custom && (
+            <button onClick={onReset} className="rounded-md border border-border px-2 py-0.5 text-[11px] text-brand hover:text-text" title="Let the optimizer pick this team again">
+              ↺ Auto
+            </button>
+          )}
+          <div className="flex items-baseline gap-1">
+            <span className="text-[18px] font-semibold text-text">{total}</span>
+            <span className="text-[10px] uppercase tracking-wide text-faint">pts</span>
+          </div>
         </div>
       </div>
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
         {slots.map((slot, i) =>
           slot.empty ? (
-            <EmptySlot
-              key={`${autoSlots[i].style}-empty`}
-              style={slot.style}
-              alternatives={altsFor(slot.style)}
-              dnd={{ onDrop: () => onDrop(autoSlots[i].style) }}
-              onSet={(p) => onSet(autoSlots[i].style, p)}
-            />
+            <EmptySlot key={`${i}-empty`} style={slot.style} ctx={ctx} act={slotActions(i)} />
           ) : (
-            <SlotCard
-              key={`${autoSlots[i].style}-${slot.card!.cardId}`}
-              slot={slot}
-              category={category}
-              idx={i}
-              alternatives={altsFor(slot.style, slot.card!.cardId)}
-              minRank={minRank}
-              aptOf={aptOf}
-              dnd={{ onDragStart: () => onDragStart(autoSlots[i].style, slot.card!.cardId), onDrop: () => onDrop(autoSlots[i].style) }}
-              onSet={(p) => onSet(autoSlots[i].style, p)}
-            />
+            <SlotCard key={`${i}-${slot.card!.cardId}`} slot={slot} category={category} idx={i} ctx={ctx} aptOf={aptOf} minRank={minRank} act={slotActions(i)} />
           ),
         )}
-        {autoSlots.length < 3 &&
-          Array.from({ length: 3 - autoSlots.length }).map((_, i) => (
-            <div key={`none-${i}`} className="flex items-center justify-center rounded-[13px] border border-dashed border-border bg-surface/40 p-6 text-[13px] text-faint">
-              No eligible horse
-            </div>
-          ))}
       </div>
     </section>
   )
+}
+
+// Auto team → 3 explicit slots (missing ones become empty slots on unused styles).
+function padAuto(slots: { card: Card; style: Style }[]): CustomSlot[] {
+  const out: CustomSlot[] = slots.map((s) => ({ card: s.card.cardId, style: s.style }))
+  const free = STYLES.filter((s) => !out.some((o) => o.style === s))
+  while (out.length < 3) out.push({ card: null, style: free.shift() ?? 'front' })
+  return out
 }
 
 export function Teams({ cards, skills, ttMeta }: { cards: Card[]; skills: Record<string, Skill>; ttMeta: TtMeta | null }) {
   const owned = useRoster((s) => s.owned)
   const settings = useRoster((s) => s.settings)
   const overrides = useRoster((s) => s.overrides)
-  const setSlotOverride = useRoster((s) => s.setSlotOverride)
+  const custom = useRoster((s) => s.custom)
+  const setCustomTeams = useRoster((s) => s.setCustomTeams)
   const metaIndex = useMemo(() => buildMetaIndex(ttMeta), [ttMeta])
+
+  const fixed = useMemo(() => {
+    const f: Partial<Record<Category, number[]>> = {}
+    for (const cat of CATEGORIES) {
+      const t = custom[cat]
+      if (t) f[cat] = t.map((s) => s.card).filter((id): id is number => id != null)
+    }
+    return f
+  }, [custom])
 
   const built = useMemo(
     () =>
@@ -445,81 +499,97 @@ export function Teams({ cards, skills, ttMeta }: { cards: Card[]; skills: Record
         minAptitude: settings.minAptitude,
         requireSurface: settings.requireSurface,
         uniqueAcrossTeams: settings.uniqueAcrossTeams,
+        fixed,
       }),
-    [cards, skills, owned, settings],
+    [cards, skills, owned, settings, fixed],
   )
 
   const aptOf = useCallback<AptOf>((card, style) => effectiveApt(card, style, owned[card.cardId]), [owned])
   const minRank = gradeRank(settings.minAptitude)
 
-  // Global card lookup so overrides can reference any horse (incl. cross-race drags).
-  const globalCardById = useMemo(() => {
+  const cardById = useMemo(() => {
     const m = new Map<number, Card>()
     for (const c of cards) m.set(c.cardId, c)
     return m
   }, [cards])
 
-  // The auto-assigned slots per category, indexed by their style key.
-  const autoSlotsByCat = useMemo(() => {
-    const m = {} as Record<Category, { card: Card; style: Style }[]>
-    for (const cat of CATEGORIES) m[cat] = built[cat].team.slots.map((s) => ({ card: s.card, style: s.style }))
+  // Effective 3 slots per category: the player's custom team, else the auto pick.
+  const teams = useMemo(() => {
+    const m = {} as Record<Category, CustomSlot[]>
+    for (const cat of CATEGORIES) m[cat] = custom[cat] ?? padAuto(built[cat].team.slots)
     return m
-  }, [built])
+  }, [custom, built])
 
-  // Resolve which card currently sits in a slot (category + its style key).
-  const resolveCardId = useCallback(
-    (cat: Category, slotStyle: Style): number | 'empty' | null => {
-      const o = overrides[cat]?.[slotStyle]
-      if (o?.card === 'empty') return 'empty'
-      if (typeof o?.card === 'number') return o.card
-      const auto = autoSlotsByCat[cat].find((s) => s.style === slotStyle)
-      return auto ? auto.card.cardId : null
-    },
-    [overrides, autoSlotsByCat],
+  // One-time migration of legacy per-slot overrides into custom teams.
+  useEffect(() => {
+    const patch: Partial<Record<Category, CustomSlot[]>> = {}
+    for (const cat of CATEGORIES) {
+      const ov = overrides[cat]
+      if (!ov || custom[cat] || Object.keys(ov).length === 0) continue
+      patch[cat] = padAuto(built[cat].team.slots).map((s) => {
+        const o = ov[s.style]
+        return { style: o?.style ?? s.style, card: o?.card === 'empty' ? null : typeof o?.card === 'number' ? o.card : s.card }
+      })
+    }
+    if (Object.keys(patch).length) setCustomTeams(patch)
+  }, [overrides, custom, built, setCustomTeams])
+
+  const evalForCat = useCallback(
+    (category: Category): EvalFor =>
+      (card, style) => {
+        const st = owned[card.cardId] ?? defaultOwnedState()
+        return evalCard(card, style, category, skills, { potentialLevel: st.potential, includeEvent: settings.includeEvent }, STYLE_LABEL[style], CATEGORY_LABEL[category])
+      },
+    [owned, skills, settings.includeEvent],
   )
 
-  // The card currently sitting in each category's slots — used to keep a horse
-  // out of more than one team's swap list when "unique across teams" is on.
-  const resolvedByCat = useMemo(() => {
-    const m = {} as Record<Category, Set<number>>
-    for (const cat of CATEGORIES) {
-      const s = new Set<number>()
-      for (const slot of autoSlotsByCat[cat]) {
-        const r = resolveCardId(cat, slot.style)
-        if (typeof r === 'number') s.add(r)
+  // Put `cardId` into slot i of `cat`. A horse already in this team swaps places;
+  // in unique mode a horse from another custom team is taken out of it (an auto
+  // team simply re-picks without it).
+  const pick = useCallback(
+    (cat: Category, i: number, cardId: number | null) => {
+      const next = teams[cat].map((s) => ({ ...s }))
+      const patch: Partial<Record<Category, CustomSlot[]>> = {}
+      const j = cardId == null ? -1 : next.findIndex((s) => s.card === cardId)
+      if (j !== -1) next[j].card = next[i].card
+      next[i].card = cardId
+      patch[cat] = next
+      if (cardId != null && settings.uniqueAcrossTeams) {
+        for (const other of CATEGORIES) {
+          const t = custom[other]
+          if (other === cat || !t?.some((s) => s.card === cardId)) continue
+          patch[other] = t.map((s) => (s.card === cardId ? { ...s, card: null } : s))
+        }
       }
-      m[cat] = s
-    }
-    return m
-  }, [autoSlotsByCat, resolveCardId])
+      setCustomTeams(patch)
+    },
+    [teams, custom, settings.uniqueAcrossTeams, setCustomTeams],
+  )
+
+  const setStyle = useCallback(
+    (cat: Category, i: number, style: Style) => setCustomTeams({ [cat]: teams[cat].map((s, k) => (k === i ? { ...s, style } : s)) }),
+    [teams, setCustomTeams],
+  )
 
   const drag = useRef<DragInfo | null>(null)
 
-  // A horse was dropped from one slot onto another.
-  //  - same team  → swap the two slots' horses (each keeps its own style)
-  //  - other team → MOVE the horse in, emptying the source slot (keeps teams ≤3,
-  //                 and avoids the same Uma sitting in two teams in unique mode)
+  // Drag a horse onto another slot: same team → swap; other team → move it in.
   const handleDrop = useCallback(
-    (dstCat: Category, dstStyle: Style) => {
+    (dstCat: Category, dstIdx: number) => {
       const src = drag.current
       drag.current = null
-      if (!src) return
-      if (src.category === dstCat && src.slotStyle === dstStyle) return
-
-      if (src.category === dstCat) {
-        const dstCard = resolveCardId(dstCat, dstStyle)
-        setSlotOverride(src.category, src.slotStyle, { card: dstCard ?? 'empty' })
-        setSlotOverride(dstCat, dstStyle, { card: src.cardId })
-        return
-      }
-
-      // Cross-team: refuse if that horse already occupies another slot in the target team.
-      const dup = autoSlotsByCat[dstCat].some((s) => s.style !== dstStyle && resolveCardId(dstCat, s.style) === src.cardId)
-      if (dup) return
-      setSlotOverride(dstCat, dstStyle, { card: src.cardId })
-      setSlotOverride(src.category, src.slotStyle, { card: 'empty' })
+      if (!src || (src.category === dstCat && src.idx === dstIdx)) return
+      if (src.category === dstCat) return pick(dstCat, dstIdx, src.cardId)
+      const patch: Partial<Record<Category, CustomSlot[]>> = {}
+      const dst = teams[dstCat].map((s) => ({ ...s }))
+      const j = dst.findIndex((s) => s.card === src.cardId)
+      if (j !== -1) dst[j].card = dst[dstIdx].card
+      dst[dstIdx].card = src.cardId
+      patch[dstCat] = dst
+      patch[src.category] = teams[src.category].map((s, k) => (k === src.idx ? { ...s, card: null } : s))
+      setCustomTeams(patch)
     },
-    [resolveCardId, setSlotOverride, autoSlotsByCat],
+    [pick, teams, setCustomTeams],
   )
 
   const ownedCount = useMemo(() => Object.values(owned).filter((o) => o.owned).length, [owned])
@@ -534,31 +604,50 @@ export function Teams({ cards, skills, ttMeta }: { cards: Card[]; skills: Record
   return (
     <div className="space-y-4">
       {CATEGORIES.map((category) => {
-        const blocked = new Set<number>()
-        for (const c of CATEGORIES) if (c !== category) resolvedByCat[c].forEach((id) => blocked.add(id))
+        const evalFor = evalForCat(category)
+        const team = teams[category]
+        const elsewhere = new Map<number, Category>()
+        for (const c of CATEGORIES) if (c !== category) for (const s of teams[c]) if (s.card != null) elsewhere.set(s.card, c)
+        const slots: DisplaySlot[] = team.map((s) => {
+          const card = s.card != null ? cardById.get(s.card) : undefined
+          return card ? { style: s.style, card, eval: evalFor(card, s.style) } : { style: s.style, empty: true }
+        })
+        const ctx: PickerCtx = {
+          category,
+          cards,
+          owned,
+          evalFor,
+          aptOf,
+          minRank,
+          requireSurface: settings.requireSurface,
+          metaIndex,
+          prioritizePopular: settings.prioritizePopular,
+          teamIds: team.map((s) => s.card).filter((id): id is number => id != null),
+          elsewhere,
+          uniqueAcrossTeams: settings.uniqueAcrossTeams,
+        }
         return (
-        <TeamPanel
-          key={category}
-          category={category}
-          autoSlots={autoSlotsByCat[category]}
-          candidates={built[category].candidates}
-          ov={overrides[category]}
-          globalCardById={globalCardById}
-          metaIndex={metaIndex}
-          prioritizePopular={settings.prioritizePopular}
-          blockedIds={blocked}
-          uniqueAcrossTeams={settings.uniqueAcrossTeams}
-          evalFor={(card, style) => {
-            // evalFor needs the category for reason labels; rebind here.
-            const st = owned[card.cardId] ?? defaultOwnedState()
-            return evalCard(card, style, category, skills, { potentialLevel: st.potential, includeEvent: settings.includeEvent }, STYLE_LABEL[style], CATEGORY_LABEL[category])
-          }}
-          aptOf={aptOf}
-          minRank={minRank}
-          onSet={(slotStyle, patch) => setSlotOverride(category, slotStyle, patch)}
-          onDragStart={(slotStyle, cardId) => (drag.current = { category, slotStyle, cardId })}
-          onDrop={(slotStyle) => handleDrop(category, slotStyle)}
-        />
+          <TeamPanel
+            key={category}
+            category={category}
+            slots={slots}
+            custom={!!custom[category]}
+            ctx={ctx}
+            aptOf={aptOf}
+            minRank={minRank}
+            onReset={() => setCustomTeams({ [category]: null })}
+            slotActions={(i) => ({
+              pick: (id) => pick(category, i, id),
+              setStyle: (style) => setStyle(category, i, style),
+              dnd: {
+                onDragStart: () => {
+                  const id = team[i].card
+                  if (id != null) drag.current = { category, idx: i, cardId: id }
+                },
+                onDrop: () => handleDrop(category, i),
+              },
+            })}
+          />
         )
       })}
     </div>

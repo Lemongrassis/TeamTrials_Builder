@@ -168,7 +168,12 @@ export function buildAllTeams(
   cards: Card[],
   skills: Record<string, Skill>,
   owned: Record<number, OwnedState>,
-  opts: BuildOptions & { uniqueAcrossTeams?: boolean },
+  opts: BuildOptions & {
+    uniqueAcrossTeams?: boolean
+    // Categories whose team the player set by hand: not auto-built, and (in
+    // unique mode) their horses are kept out of every auto-built team.
+    fixed?: Partial<Record<Category, number[]>>
+  },
 ): Record<Category, { team: Team; candidates: Candidate[] }> {
   const result = {} as Record<Category, { team: Team; candidates: Candidate[] }>
   const candidatesByCat = {} as Record<Category, Candidate[]>
@@ -192,7 +197,13 @@ export function buildAllTeams(
   const distinctCount = (cands: Candidate[]) => new Set(cands.map((c) => c.card.cardId)).size
   const order = [...CATEGORIES].sort((a, b) => distinctCount(candidatesByCat[a]) - distinctCount(candidatesByCat[b]))
   const used = new Set<number>()
+  const fixed = opts.fixed ?? {}
+  for (const ids of Object.values(fixed)) for (const id of ids ?? []) used.add(id)
   for (const category of order) {
+    if (fixed[category]) {
+      result[category] = { team: { category, slots: [], total: 0, complete: false }, candidates: candidatesByCat[category] }
+      continue
+    }
     const team = buildTeam(category, candidatesByCat[category], { excludeCardIds: used })
     for (const slot of team.slots) used.add(slot.card.cardId)
     result[category] = { team, candidates: candidatesByCat[category] }
