@@ -12,6 +12,15 @@ export interface SlotOverride {
 }
 export type Overrides = Partial<Record<Category, Partial<Record<Style, SlotOverride>>>>
 
+// A fully manual team for a category: exactly 3 slots, each an explicit horse
+// (or null = empty) and running style. Once set, the optimizer no longer
+// touches this category, so roster changes can't silently reshuffle it.
+export interface CustomSlot {
+  card: number | null
+  style: Style
+}
+export type CustomTeams = Partial<Record<Category, CustomSlot[]>>
+
 export interface Settings {
   includeEvent: boolean
   minAptitude: Grade
@@ -26,7 +35,9 @@ export interface Settings {
 interface RosterState {
   owned: Record<number, OwnedState>
   settings: Settings
+  // Legacy per-slot overrides (migrated into `custom` on first view of Teams).
   overrides: Overrides
+  custom: CustomTeams
   // actions
   setOwned: (cardId: number, owned: boolean) => void
   setStars: (cardId: number, stars: number) => void
@@ -35,7 +46,9 @@ interface RosterState {
   toggleLockCategory: (cardId: number, category: Category) => void
   bulkOwn: (cardIds: number[], owned: boolean) => void
   updateSettings: (patch: Partial<Settings>) => void
-  setSlotOverride: (category: Category, slotStyle: Style, patch: SlotOverride | null) => void
+  // Replace every listed category's custom team (null = back to auto) and drop
+  // its legacy overrides. Several categories at once for cross-team moves.
+  setCustomTeams: (patch: Partial<Record<Category, CustomSlot[] | null>>) => void
   setAptStyle: (cardId: number, style: Style, grade: Grade | null) => void
   importData: (data: RosterExport) => void
   // Mark the given cards owned (with stars/potential when known). With `replace`,
@@ -50,6 +63,7 @@ export interface RosterExport {
   version?: number
   owned?: Record<number, OwnedState>
   overrides?: Overrides
+  custom?: CustomTeams
   settings?: Partial<Settings>
 }
 
@@ -70,6 +84,7 @@ export const useRoster = create<RosterState>()(
     (set) => ({
       owned: {},
       overrides: {},
+      custom: {},
       settings: { includeEvent: false, minAptitude: 'D', requireSurface: true, uniqueAcrossTeams: true, prioritizePopular: false, theme: 'dark' },
 
       setOwned: (cardId, owned) =>
@@ -110,12 +125,16 @@ export const useRoster = create<RosterState>()(
 
       updateSettings: (patch) => set((s) => ({ settings: { ...s.settings, ...patch } })),
 
-      setSlotOverride: (category, slotStyle, patch) =>
+      setCustomTeams: (patch) =>
         set((s) => {
-          const cat = { ...(s.overrides[category] ?? {}) }
-          if (patch === null) delete cat[slotStyle]
-          else cat[slotStyle] = { ...(cat[slotStyle] ?? {}), ...patch }
-          return { overrides: { ...s.overrides, [category]: cat } }
+          const custom = { ...s.custom }
+          const overrides = { ...s.overrides }
+          for (const [cat, slots] of Object.entries(patch) as [Category, CustomSlot[] | null][]) {
+            if (slots) custom[cat] = slots
+            else delete custom[cat]
+            delete overrides[cat]
+          }
+          return { custom, overrides }
         }),
 
       setAptStyle: (cardId, style, grade) =>
@@ -131,6 +150,7 @@ export const useRoster = create<RosterState>()(
         set((s) => ({
           owned: data.owned ?? s.owned,
           overrides: data.overrides ?? s.overrides,
+          custom: data.custom ?? (data.overrides ? {} : s.custom),
           settings: data.settings ? { ...s.settings, ...data.settings } : s.settings,
         })),
 
@@ -150,7 +170,7 @@ export const useRoster = create<RosterState>()(
           return { owned: next }
         }),
 
-      reset: () => set({ owned: {}, overrides: {} }),
+      reset: () => set({ owned: {}, overrides: {}, custom: {} }),
     }),
     {
       name: 'uma-tt-builder-v1',
@@ -160,6 +180,7 @@ export const useRoster = create<RosterState>()(
         return {
           ...current,
           ...p,
+          custom: p.custom ?? {},
           settings: { ...current.settings, ...(p.settings ?? {}) },
         }
       },
@@ -170,5 +191,5 @@ export const useRoster = create<RosterState>()(
 // Snapshot of the roster suitable for download as a JSON backup.
 export function exportRoster(): RosterExport {
   const s = useRoster.getState()
-  return { app: 'uma-tt-builder', version: 1, owned: s.owned, overrides: s.overrides, settings: s.settings }
+  return { app: 'uma-tt-builder', version: 1, owned: s.owned, custom: s.custom, settings: s.settings }
 }

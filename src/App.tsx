@@ -161,7 +161,7 @@ function SettingsMenu({ cards }: { cards: Card[] }) {
           return
         }
         const data = json as RosterExport
-        if (!data || typeof data !== 'object' || (!data.owned && !data.overrides && !data.settings)) {
+        if (!data || typeof data !== 'object' || (!data.owned && !data.overrides && !data.custom && !data.settings)) {
           throw new Error('Not a roster file')
         }
         importData(data)
