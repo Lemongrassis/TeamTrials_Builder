@@ -125,9 +125,9 @@ def main():
     if sw:
         print("sample Special Week potential:", sw["potential"])
 
-    # Auto-classify guaranteed-activation skills -> guaranteed_auto.json
-    import classify_guaranteed
-    classify_guaranteed.main()
+    # Team Trials skill values (activation chances, evolutions, scenario skills) -> tt_values.json
+    import build_tt_values
+    build_tt_values.main()
 
 
 if __name__ == "__main__":

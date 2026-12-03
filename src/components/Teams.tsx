@@ -1,41 +1,33 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { Card, Category, Grade, OwnedState, Skill, Style, TtMeta } from '../types'
+import type { Card, Category, OwnedState, Skill, Style, TtMeta } from '../types'
 import { CATEGORIES, CATEGORY_LABEL, STYLE_LABEL, STYLES } from '../types'
-import { useRoster, defaultOwnedState, type CustomSlot } from '../state/store'
-import { buildAllTeams, effectiveApt } from '../scoring/optimizer'
-import { evalCard, type CardEval, type MatchedSkill } from '../scoring/classify'
+import { useRoster, defaultOwnedState, type CustomSlot, type Settings } from '../state/store'
+import { aptIssues, buildAllTeams, effectiveApt, gradeRank, scoreOptsFor } from '../scoring/optimizer'
+import { evalCard, TAG_LABEL, type CardEval, type ScoredSkill } from '../scoring/value'
 import { buildMetaIndex, popRank, type MetaIndex } from '../data/meta'
-import { skillIcon } from '../data/load'
 import { Avatar } from './Avatar'
-import { GradeBadge, StyleBadge } from './ui'
+import { GradeBadge, Icon, KindTag, Popover, ScenarioTag, SkillIcon, StyleBadge } from './ui'
+import { ICON, KIND_TEXT, KIND_VAR, btnGhost, fmt, input, pct } from './tokens'
 
 const CATEGORY_METERS: Record<Category, string> = {
-  sprint: '1200m',
+  sprint: '1000–1400m',
   mile: '1600m',
-  medium: '2000m',
-  long: '3000m',
-  dirt: '1800m',
+  medium: '1800–2400m',
+  long: '2500m+',
+  dirt: 'Dirt',
 }
-const ORIGIN_LABEL: Record<string, string> = { inherit: 'Inherit', potential: 'Potential', event: 'Event' }
-const GRADE_ORDER: Grade[] = ['S', 'A', 'B', 'C', 'D', 'E', 'F', 'G']
-const gradeRank = (g: Grade) => GRADE_ORDER.indexOf(g)
 
 type EvalFor = (card: Card, style: Style) => CardEval
-type AptOf = (card: Card, style: Style) => Grade
 
-// Drag payload shared across all team panels (a horse dragged from one slot to another).
 interface DragInfo {
   category: Category
-  idx: number // slot index within the team
+  idx: number
   cardId: number
 }
-// A slot's drop target identity + the handler the panel binds for it.
 interface SlotDnD {
   onDragStart?: () => void
   onDrop: () => void
 }
-
-// A resolved slot: either a horse, or an intentionally empty slot.
 interface DisplaySlot {
   style: Style
   card?: Card
@@ -43,104 +35,95 @@ interface DisplaySlot {
   empty?: boolean
 }
 
-// Compact gold/normal counts, now including the bracketed ("low") tiers so they
-// don't look ignored — they ARE scored (see classify.ts entryWeight).
-function Counts({ ev }: { ev: CardEval }) {
+function originText(s: ScoredSkill, skills: Record<string, Skill>): string {
+  switch (s.origin) {
+    case 'unique':
+      return 'Unique'
+    case 'innate':
+      return 'Innate'
+    case 'potential':
+      return `Potential ${s.potentialRank ?? ''}`.trim()
+    case 'event':
+      return 'Event'
+    case 'evolved':
+      return `Evolves from ${skills[String(s.evolvedFrom)]?.name ?? 'a skill'}`
+  }
+}
+
+// One thin segment per counted skill, width ∝ its expected points.
+function ValueStrip({ ev, scale }: { ev: CardEval; scale: number }) {
+  const counted = ev.skills.filter((s) => s.counted && s.value > 0)
+  const width = scale > 0 ? Math.max(4, (100 * ev.score) / scale) : 0
   return (
-    <span className="text-[11.5px]">
-      <span className="text-gold">{ev.goldCount}g</span>
-      {ev.goldBracketCount > 0 && <span className="text-gold/70"> {ev.goldBracketCount}gl</span>}{' '}
-      <span className="text-faint">{ev.normalCount}n</span>
-      {ev.normalBracketCount > 0 && <span className="text-faint"> {ev.normalBracketCount}nl</span>}
-    </span>
+    <div className="h-1.5 w-full overflow-hidden rounded-full bg-hover">
+      <div className="flex h-full gap-px" style={{ width: `${width}%` }}>
+        {counted.map((s) => (
+          <div
+            key={s.skillId}
+            title={`${s.name} · ${fmt(s.value)}`}
+            className="h-full first:rounded-l-full last:rounded-r-full"
+            style={{ flexGrow: s.value, background: KIND_VAR[s.kind] }}
+          />
+        ))}
+      </div>
+    </div>
   )
 }
 
-function SkillChip({ m }: { m: MatchedSkill }) {
-  const gold = m.tier === 'gold'
+function SkillLine({ s }: { s: ScoredSkill }) {
   return (
-    <span
-      title={`${m.name} — ${m.reason}${m.bracket ? ' (lower priority)' : ''}`}
-      className={`inline-flex items-center gap-1.5 rounded-md border py-0.5 pl-1 pr-2 text-[11.5px] ${
-        gold ? 'border-gold/25 bg-gold/[0.12] text-gold' : 'border-border bg-surface-2 text-muted'
-      }`}
-    >
-      <img src={skillIcon(m.iconid)} alt="" className="h-4 w-4 rounded" loading="lazy" draggable={false} onError={(e) => (e.currentTarget.style.visibility = 'hidden')} />
-      {m.name}
-    </span>
-  )
-}
-
-function SkillRow({ m }: { m: MatchedSkill }) {
-  return (
-    <div className="flex items-center gap-2 rounded-md px-1.5 py-1 hover:bg-white/[0.04]">
-      <img src={skillIcon(m.iconid)} alt="" className="h-5 w-5 shrink-0 rounded" loading="lazy" draggable={false} />
-      <span className="min-w-0 flex-1 truncate text-[13px] text-text" title={m.name}>
-        {m.name}
+    <div className={`flex h-6 items-center gap-2 ${s.counted ? '' : 'opacity-55'}`}>
+      <SkillIcon iconid={s.iconid} size={16} />
+      <span className={`min-w-0 flex-1 truncate text-[12.5px] ${KIND_TEXT[s.kind]}`} title={s.name}>
+        {s.name}
       </span>
-      <span className="text-[10px] text-faint">{ORIGIN_LABEL[m.origin]}</span>
-      <span className="hidden text-[10px] text-faint sm:inline">· {m.reason}</span>
-      <span className={`rounded border px-1 text-[10px] font-bold uppercase ${m.tier === 'gold' ? 'border-gold/40 bg-gold/10 text-gold' : 'border-border bg-surface-2 text-muted'}`}>
-        {m.tier}
-        {m.bracket ? ' ·low' : ''}
+      {s.scenario && s.currentScenario && !s.counted && <ScenarioTag name={s.scenario} short />}
+      <span className="num shrink-0 text-[12px] text-muted" title={`${pct(s.chance)} chance × ${pct(s.wit)} wit check × ${fmt(s.points)} pts`}>
+        {s.counted ? fmt(s.value) : '—'}
       </span>
     </div>
   )
 }
 
-function distGrade(card: Card, category: Category) {
-  return category === 'sprint' ? card.apt.short : category === 'mile' ? card.apt.mile : category === 'medium' ? card.apt.medium : category === 'long' ? card.apt.long : card.apt.dirt
-}
-
-function WhyPanel({ slot, category, aptOf }: { slot: DisplaySlot; category: Category; aptOf: AptOf }) {
-  const ev = slot.eval!
-  const card = slot.card!
+function Breakdown({ ev, skills }: { ev: CardEval; skills: Record<string, Skill> }) {
   return (
-    <div className="mt-3 space-y-2.5 border-t border-border pt-3">
-      <div className="flex flex-wrap items-center gap-1.5">
-        <span className="text-[11px] text-faint">Assigned aptitudes:</span>
-        <GradeBadge grade={aptOf(card, slot.style)} label="Style" />
-        <GradeBadge grade={distGrade(card, category)} label="Dist" />
-        <GradeBadge grade={category === 'dirt' ? card.apt.dirt : card.apt.turf} label={category === 'dirt' ? 'Dirt' : 'Turf'} />
+    <div className="mt-3 border-t border-border pt-3">
+      <div className="mb-1.5 grid grid-cols-[1fr_44px_52px] gap-2 text-[11px] text-faint">
+        <span>Skill</span>
+        <span className="text-right" title="Chance the condition is met in this race and style">Fires</span>
+        <span className="text-right" title="Points × chance × wit check">Pts</span>
       </div>
-      <div>
-        <div className="mb-1 text-[11px] font-semibold text-muted">Matched guaranteed skills ({ev.matched.length})</div>
-        {ev.matched.length === 0 ? (
-          <div className="px-1.5 text-[11px] text-faint">No guaranteed-activation skills relevant to this style/race.</div>
-        ) : (
-          <div className="space-y-0.5">
-            {ev.matched.map((m) => (
-              <SkillRow key={m.skillId} m={m} />
-            ))}
+      <div className="space-y-2">
+        {ev.skills.map((s) => (
+          <div key={s.skillId} className={`grid grid-cols-[1fr_44px_52px] items-start gap-2 ${s.counted ? '' : 'opacity-60'}`}>
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5">
+                <SkillIcon iconid={s.iconid} size={16} />
+                <span className={`truncate text-[12.5px] ${KIND_TEXT[s.kind]}`}>{s.name}</span>
+              </div>
+              <div className="mt-0.5 flex flex-wrap items-center gap-1 pl-[22px] text-[11px] text-faint">
+                <KindTag kind={s.kind} />
+                <span>{originText(s, skills)}</span>
+                {s.tags.length > 0 && <span>· {s.tags.map((t) => TAG_LABEL[t] ?? t).join(', ')}</span>}
+                {s.scenario && <ScenarioTag name={s.scenario} current={s.currentScenario} />}
+              </div>
+              {s.evoCond && s.evoCond.length > 0 && (
+                <div className="mt-1 pl-[22px] text-[11px] leading-snug text-pink/80">
+                  Needs: {s.evoCond.map((g) => g.join(' or ')).join('; ')}
+                </div>
+              )}
+            </div>
+            <span className="num text-right text-[12px] text-muted">{pct(s.chance)}</span>
+            <span className="num text-right text-[12.5px] text-text">{s.counted ? fmt(s.value) : '—'}</span>
           </div>
-        )}
+        ))}
       </div>
-      <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-faint">
-        <span>
-          <b className="text-gold">{ev.goldCount}</b> gold{ev.goldBracketCount > 0 && ` (+${ev.goldBracketCount} low)`}
-        </span>
-        <span>
-          <b className="text-text">{ev.normalCount}</b> normal{ev.normalBracketCount > 0 && ` (+${ev.normalBracketCount} low)`}
-        </span>
-        <span>
-          score <b className="text-brand">{ev.score}</b>
-        </span>
-      </div>
+      <p className="mt-3 text-[11px] leading-snug text-faint">
+        Expected Team Trials points per race from this horse&apos;s own skills: points per activation × chance the condition
+        happens × wit check. Placement and margin points are not modelled. Faded rows aren&apos;t counted.
+      </p>
     </div>
   )
-}
-
-// Why a horse would not be auto-picked for this slot (shown, but still selectable).
-function aptIssues(card: Card, style: Style, category: Category, aptOf: AptOf, minRank: number, requireSurface: boolean): string[] {
-  const out: string[] = []
-  const sg = aptOf(card, style)
-  if (gradeRank(sg) > minRank) out.push(`Style ${sg}`)
-  if (category !== 'dirt') {
-    const dg = distGrade(card, category)
-    if (gradeRank(dg) > minRank) out.push(`Dist ${dg}`)
-    if (requireSurface && gradeRank(card.apt.turf) > minRank) out.push(`Turf ${card.apt.turf}`)
-  } else if (requireSurface && gradeRank(card.apt.dirt) > minRank) out.push(`Dirt ${card.apt.dirt}`)
-  return out
 }
 
 interface PickerCtx {
@@ -148,22 +131,15 @@ interface PickerCtx {
   cards: Card[]
   owned: Record<number, OwnedState>
   evalFor: EvalFor
-  aptOf: AptOf
-  minRank: number
-  requireSurface: boolean
+  settings: Settings
   metaIndex: MetaIndex
-  prioritizePopular: boolean
-  teamIds: number[] // horses in THIS team
-  elsewhere: Map<number, Category> // horses in OTHER teams → their category
-  uniqueAcrossTeams: boolean
+  teamIds: number[]
+  elsewhere: Map<number, Category>
 }
 
-type PickRow = { card: Card; ev: CardEval; grade: Grade; pop?: number; tags: string[]; warn: boolean }
-
+type PickRow = { card: Card; ev: CardEval; pop?: number; tags: string[]; warn: boolean }
 const PICKER_LIMIT = 60
 
-// Pick ANY horse for a slot: searchable, every owned horse (optionally the whole
-// dataset). Horses the optimizer would skip are listed below with the reason.
 function HorsePicker({ ctx, style, currentId, onPick, onClose }: { ctx: PickerCtx; style: Style; currentId?: number; onPick: (cardId: number | null) => void; onClose: () => void }) {
   const [q, setQ] = useState('')
   const [showAll, setShowAll] = useState(false)
@@ -177,140 +153,94 @@ function HorsePicker({ ctx, style, currentId, onPick, onClose }: { ctx: PickerCt
       const isOwned = !!st?.owned
       if (!isOwned && !showAll) continue
       if (needle && !`${card.name} ${card.title}`.toLowerCase().includes(needle)) continue
-      const tags = aptIssues(card, style, ctx.category, ctx.aptOf, ctx.minRank, ctx.requireSurface)
-      if (!isOwned) tags.push('Not owned')
-      if (st && (st.lockedGlobal || st.lockedCategories.includes(ctx.category))) tags.push('Locked')
+      const tags = aptIssues(card, style, ctx.category, ctx.settings, st)
+      if (!isOwned) tags.push('not owned')
+      if (st && (st.lockedGlobal || st.lockedCategories.includes(ctx.category))) tags.push('locked')
       const where = ctx.elsewhere.get(card.cardId)
-      const inTeam = ctx.teamIds.includes(card.cardId)
-      if (inTeam) tags.push('In this team · swap')
-      else if (where) tags.push(ctx.uniqueAcrossTeams ? `In ${CATEGORY_LABEL[where]} · move` : `Also in ${CATEGORY_LABEL[where]}`)
+      if (ctx.teamIds.includes(card.cardId)) tags.push('in this team · swap')
+      else if (where) tags.push(ctx.settings.uniqueAcrossTeams ? `in ${CATEGORY_LABEL[where]} · move` : `also in ${CATEGORY_LABEL[where]}`)
       out.push({
         card,
         ev: ctx.evalFor(card, style),
-        grade: ctx.aptOf(card, style),
         pop: popRank(ctx.metaIndex, ctx.category, style, card.cardId),
         tags,
-        warn: tags.some((t) => !t.startsWith('Also in')),
+        warn: tags.some((t) => !t.startsWith('also in')),
       })
     }
     out.sort(
       (a, b) =>
         Number(a.warn) - Number(b.warn) ||
-        (ctx.prioritizePopular ? (a.pop ?? 999) - (b.pop ?? 999) : 0) ||
+        (ctx.settings.prioritizePopular ? (a.pop ?? 999) - (b.pop ?? 999) : 0) ||
         b.ev.score - a.ev.score,
     )
     return out
   }, [ctx, style, currentId, q, showAll])
 
-  const shown = rows.slice(0, PICKER_LIMIT)
   return (
-    <>
-      <div className="fixed inset-0 z-20" onClick={onClose} />
-      <div className="absolute right-0 top-full z-30 mt-1.5 flex max-h-[26rem] w-80 flex-col rounded-xl border border-border bg-surface-2 shadow-xl">
-        <div className="space-y-1.5 border-b border-border p-2">
-          <input
-            autoFocus
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            placeholder="Search any horse…"
-            className="w-full rounded-lg border border-border bg-surface px-2 py-1 text-[12px] text-text outline-none focus:border-brand"
-          />
-          <div className="flex items-center justify-between text-[11px] text-faint">
-            <label className="flex cursor-pointer items-center gap-1.5">
-              <input type="checkbox" checked={showAll} onChange={(e) => setShowAll(e.target.checked)} />
-              Include not-owned
-            </label>
-            <button onClick={() => { onPick(null); onClose() }} className="hover:text-text">Leave empty</button>
-          </div>
+    <Popover onClose={onClose} className="right-0 top-full flex max-h-[28rem] w-[22rem] flex-col">
+      <div className="space-y-2 border-b border-border p-2.5">
+        <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder={`${STYLE_LABEL[style]} — search a horse`} className={`${input} h-8 w-full`} />
+        <div className="flex items-center justify-between text-[12px] text-faint">
+          <label className="flex cursor-pointer items-center gap-1.5 hover:text-muted">
+            <input type="checkbox" checked={showAll} onChange={(e) => setShowAll(e.target.checked)} className="accent-current" />
+            Include horses I don&apos;t own
+          </label>
+          <button onClick={() => { onPick(null); onClose() }} className="hover:text-text">Leave empty</button>
         </div>
-        <div className="overflow-auto p-1">
-          {shown.length === 0 && <div className="px-2 py-3 text-center text-[11px] text-faint">No horse matches.</div>}
-          {shown.map(({ card, ev, grade, pop, tags, warn }) => (
-            <button
-              key={card.cardId}
-              onClick={() => { onPick(card.cardId); onClose() }}
-              className={`flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-white/[0.05] ${warn ? 'opacity-70 hover:opacity-100' : ''}`}
-            >
-              <Avatar card={card} size={26} />
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-1.5">
-                  <span className="truncate text-[12px] text-text">{card.name}</span>
-                  {pop != null && (
-                    <span title={`#${pop + 1} most-used here in the top-100`} className="shrink-0 rounded bg-brand/15 px-1 text-[9.5px] font-bold uppercase text-brand">
-                      Meta #{pop + 1}
-                    </span>
-                  )}
-                </div>
-                <div className="truncate text-[10px] text-faint">
-                  {tags.length > 0 ? <span className={warn ? 'text-bad' : ''}>{tags.join(' · ')}</span> : card.title}
-                </div>
+      </div>
+      <div className="overflow-auto p-1">
+        {rows.length === 0 && <div className="px-2 py-4 text-center text-[12px] text-faint">No horse matches.</div>}
+        {rows.slice(0, PICKER_LIMIT).map(({ card, ev, pop, tags, warn }) => (
+          <button
+            key={card.cardId}
+            onClick={() => { onPick(card.cardId); onClose() }}
+            className={`flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left hover:bg-hover ${warn ? 'opacity-60 hover:opacity-100' : ''}`}
+          >
+            <Avatar card={card} size={30} className="rounded-lg" />
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-1.5">
+                <span className="truncate text-[13px] text-text">{card.name}</span>
+                {pop != null && (
+                  <span title={`#${pop + 1} most used here in the top-100`} className="shrink-0 rounded-[5px] bg-hover px-1 text-[10.5px] text-muted">
+                    top-100 #{pop + 1}
+                  </span>
+                )}
               </div>
-              <span title={`${STYLE_LABEL[style]} aptitude`}>
-                <GradeBadge grade={grade} />
-              </span>
-              <span className="shrink-0">
-                <Counts ev={ev} />
-              </span>
-              <span className="w-9 shrink-0 text-right text-[13px] font-semibold text-text">{ev.score}</span>
-            </button>
-          ))}
-          {rows.length > PICKER_LIMIT && (
-            <div className="px-2 py-2 text-center text-[11px] text-faint">+{rows.length - PICKER_LIMIT} more — type to search</div>
-          )}
-        </div>
+              <div className={`truncate text-[11.5px] ${warn ? 'text-bad' : 'text-faint'}`}>{tags.length ? tags.join(' · ') : card.title}</div>
+            </div>
+            <span className="num shrink-0 text-[13px] font-medium text-text">{fmt(ev.score)}</span>
+          </button>
+        ))}
+        {rows.length > PICKER_LIMIT && <div className="px-2 py-2 text-center text-[11.5px] text-faint">+{rows.length - PICKER_LIMIT} more — type to search</div>}
       </div>
-    </>
+    </Popover>
   )
 }
 
-// Inline running-style switcher: pick a style for THIS horse; skills recompute for the new style.
-function StyleSwitcher({ card, current, aptOf, minRank, onPick, onClose }: { card: Card; current: Style; aptOf: AptOf; minRank: number; onPick: (style: Style) => void; onClose: () => void }) {
+function StyleMenu({ card, ctx, current, onPick, onClose }: { card?: Card; ctx: PickerCtx; current: Style; onPick: (style: Style) => void; onClose: () => void }) {
+  const floor = gradeRank(ctx.settings.minAptitude)
   return (
-    <>
-      <div className="fixed inset-0 z-20" onClick={onClose} />
-      <div className="absolute left-0 top-full z-30 mt-1.5 w-44 rounded-xl border border-border bg-surface-2 p-1 shadow-xl">
-        {STYLES.map((style) => {
-          const grade = aptOf(card, style)
-          const below = gradeRank(grade) > minRank
-          return (
-            <button
-              key={style}
-              onClick={() => { onPick(style); onClose() }}
-              className={`flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left text-[12px] hover:bg-white/[0.05] ${style === current ? 'bg-accent-soft' : ''}`}
-            >
-              <span className="flex items-center gap-1.5" style={{ color: `var(--st-${style})` }}>
-                <span className="h-1.5 w-1.5 rounded-full" style={{ background: `var(--st-${style})` }} />
-                {STYLE_LABEL[style]}
-              </span>
-              <span className={below ? 'text-bad' : 'text-faint'} title={below ? 'Below minimum aptitude' : undefined}>
-                <GradeBadge grade={grade} />
-              </span>
-            </button>
-          )
-        })}
-      </div>
-    </>
-  )
-}
-
-// Style picker for an EMPTY slot — no card, so no aptitude grades, just the 4 styles.
-function StylePicker({ current, onPick, onClose }: { current: Style; onPick: (style: Style) => void; onClose: () => void }) {
-  return (
-    <>
-      <div className="fixed inset-0 z-20" onClick={onClose} />
-      <div className="absolute left-1/2 top-full z-30 mt-1.5 w-44 -translate-x-1/2 rounded-xl border border-border bg-surface-2 p-1 shadow-xl">
-        {STYLES.map((style) => (
+    <Popover onClose={onClose} className="left-0 top-full w-52 p-1">
+      {STYLES.map((style) => {
+        const grade = card ? effectiveApt(card, style, ctx.owned[card.cardId]) : null
+        return (
           <button
             key={style}
             onClick={() => { onPick(style); onClose() }}
-            className={`flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-[12px] hover:bg-white/[0.05] ${style === current ? 'bg-accent-soft' : ''}`}
+            className={`flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-[13px] hover:bg-hover ${style === current ? 'bg-hover' : ''}`}
           >
-            <span className="h-1.5 w-1.5 rounded-full" style={{ background: `var(--st-${style})` }} />
-            <span style={{ color: `var(--st-${style})` }}>{STYLE_LABEL[style]}</span>
+            <span className="h-2 w-2 rounded-full" style={{ background: `var(--st-${style})` }} />
+            <span className="flex-1 text-text">{STYLE_LABEL[style]}</span>
+            {grade && (
+              <span title={gradeRank(grade) > floor ? 'Below your aptitude floor' : 'Style aptitude'}>
+                <GradeBadge grade={grade} />
+              </span>
+            )}
+            {card && <span className="num w-11 text-right text-[12px] text-muted">{fmt(ctx.evalFor(card, style).score)}</span>}
           </button>
-        ))}
-      </div>
-    </>
+        )
+      })}
+    </Popover>
   )
 }
 
@@ -320,15 +250,19 @@ interface SlotActions {
   dnd: SlotDnD
 }
 
-function SlotCard({ slot, category, idx, ctx, aptOf, minRank, act }: { slot: DisplaySlot; category: Category; idx: number; ctx: PickerCtx; aptOf: AptOf; minRank: number; act: SlotActions }) {
-  const [whyOpen, setWhyOpen] = useState(false)
+const TOP_SKILLS = 5
+
+function SlotCard({ slot, idx, ctx, act, skills, scale }: { slot: DisplaySlot; idx: number; ctx: PickerCtx; act: SlotActions; skills: Record<string, Skill>; scale: number }) {
+  const [details, setDetails] = useState(false)
   const [swapOpen, setSwapOpen] = useState(false)
   const [styleOpen, setStyleOpen] = useState(false)
   const [dragOver, setDragOver] = useState(false)
   const card = slot.card!
   const ev = slot.eval!
-  const miniBtn = 'rounded-md border border-border px-2 py-0.5 text-[11px] text-faint hover:text-text'
-  const issues = aptIssues(card, slot.style, category, aptOf, minRank, ctx.requireSurface)
+  const st = ctx.owned[card.cardId]
+  const issues = aptIssues(card, slot.style, ctx.category, ctx.settings, st)
+  const counted = ev.skills.filter((s) => s.counted)
+  const hidden = ev.skills.length - Math.min(TOP_SKILLS, counted.length)
 
   return (
     <div
@@ -338,51 +272,64 @@ function SlotCard({ slot, category, idx, ctx, aptOf, minRank, act }: { slot: Dis
       onDragEnter={() => setDragOver(true)}
       onDragLeave={() => setDragOver(false)}
       onDrop={(e) => { e.preventDefault(); setDragOver(false); act.dnd.onDrop() }}
-      className={`group relative cursor-grab rounded-[13px] border bg-surface p-3.5 active:cursor-grabbing ${dragOver ? 'border-brand ring-1 ring-brand/40' : 'border-border'}`}
+      className={`group relative flex flex-col rounded-2xl border bg-surface p-4 transition-colors ${dragOver ? 'border-border-strong ring-2 ring-border-strong' : 'border-border'}`}
     >
-      <button onClick={() => act.pick(null)} title="Leave this slot empty" className="absolute right-2 top-2 grid h-5 w-5 place-items-center rounded text-faint hover:bg-white/10 hover:text-text">
-        ✕
-      </button>
       <div className="flex items-start gap-3">
-        <Avatar card={card} size={46} className="rounded-[10px]" />
+        <Avatar card={card} size={48} className="rounded-xl" />
         <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2 pr-6">
-            {idx === 0 && <span className="shrink-0 rounded border border-brand/50 px-1 text-[10px] font-bold uppercase text-brand">Ace</span>}
-            <span className="min-w-0 flex-1 truncate text-[14px] font-semibold text-text" title={card.name}>
-              {card.name}
-            </span>
-            <span className="shrink-0 text-[19px] font-semibold leading-none text-text">{ev.score}</span>
+          <div className="flex items-center gap-1.5">
+            <span className="truncate text-[15px] font-semibold text-text" title={card.name}>{card.name}</span>
+            {idx === 0 && <span className="shrink-0 rounded-[5px] bg-hover px-1.5 text-[10.5px] font-medium text-muted" title="Highest-scoring horse: run it as the ace">Ace</span>}
           </div>
-          {card.title && <div className="truncate text-[11.5px] text-faint">{card.title}</div>}
-          {issues.length > 0 && <div className="truncate text-[10.5px] text-bad" title="Below your minimum aptitude">⚠ {issues.join(' · ')}</div>}
-          <div className="mt-2 flex items-center gap-2.5">
-            <div className="relative">
-              <button onClick={() => setStyleOpen((v) => !v)} title="Change running style" className="-ml-0.5">
-                <StyleBadge style={slot.style} full />
-              </button>
-              {styleOpen && <StyleSwitcher card={card} current={slot.style} aptOf={aptOf} minRank={minRank} onPick={act.setStyle} onClose={() => setStyleOpen(false)} />}
-            </div>
-            <Counts ev={ev} />
-            <div className="ml-auto flex items-center gap-1.5">
-              <button onClick={() => setWhyOpen((v) => !v)} className={miniBtn}>Why</button>
-              <div className="relative">
-                <button onClick={() => setSwapOpen((v) => !v)} className={miniBtn}>Swap</button>
-                {swapOpen && <HorsePicker ctx={ctx} style={slot.style} currentId={card.cardId} onPick={act.pick} onClose={() => setSwapOpen(false)} />}
-              </div>
-            </div>
-          </div>
+          <div className="truncate text-[12px] text-faint">{card.title || ' '}</div>
+        </div>
+        <div className="text-right">
+          <div className="num text-[22px] font-semibold leading-none text-text">{fmt(ev.score)}</div>
+          <div className="mt-1 text-[11px] text-faint">pts / race</div>
         </div>
       </div>
 
-      {ev.matched.length > 0 && (
-        <div className="mt-2.5 flex flex-wrap gap-1.5">
-          {ev.matched.map((m) => (
-            <SkillChip key={m.skillId} m={m} />
+      <div className="mt-3 flex items-center gap-2">
+        <div className="relative">
+          <button onClick={() => setStyleOpen((v) => !v)} title="Running style">
+            <StyleBadge style={slot.style} full caret />
+          </button>
+          {styleOpen && <StyleMenu card={card} ctx={ctx} current={slot.style} onPick={act.setStyle} onClose={() => setStyleOpen(false)} />}
+        </div>
+        <span className="text-[12px] text-faint">
+          {'★'.repeat(st?.stars ?? 3)} · Pot {st?.potential ?? 5}
+        </span>
+        <div className="ml-auto flex items-center gap-0.5 opacity-70 transition-opacity group-hover:opacity-100">
+          <div className="relative">
+            <button onClick={() => setSwapOpen((v) => !v)} className={btnGhost} title="Swap horse">
+              <Icon d={ICON.swap} className="h-3.5 w-3.5" /> Swap
+            </button>
+            {swapOpen && <HorsePicker ctx={ctx} style={slot.style} currentId={card.cardId} onPick={act.pick} onClose={() => setSwapOpen(false)} />}
+          </div>
+          <button onClick={() => act.pick(null)} title="Remove from this slot" className={`${btnGhost} w-7 px-0`}>
+            <Icon d={ICON.close} className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      </div>
+      {issues.length > 0 && <div className="mt-1.5 text-[11.5px] text-bad">Below your aptitude floor: {issues.join(', ')}</div>}
+
+      <div className="mt-3">
+        <ValueStrip ev={ev} scale={scale} />
+      </div>
+
+      {details ? (
+        <Breakdown ev={ev} skills={skills} />
+      ) : (
+        <div className="mt-2.5 space-y-0.5">
+          {counted.slice(0, TOP_SKILLS).map((s) => (
+            <SkillLine key={s.skillId} s={s} />
           ))}
+          {counted.length === 0 && <div className="py-1 text-[12px] text-faint">No skill of this horse fires in this race and style.</div>}
         </div>
       )}
-
-      {whyOpen && <WhyPanel slot={slot} category={category} aptOf={aptOf} />}
+      <button onClick={() => setDetails((v) => !v)} className="mt-2 self-start text-[12px] text-faint hover:text-text">
+        {details ? 'Hide breakdown' : hidden > 0 ? `Breakdown · ${hidden} more` : 'Breakdown'}
+      </button>
     </div>
   )
 }
@@ -397,60 +344,57 @@ function EmptySlot({ style, ctx, act }: { style: Style; ctx: PickerCtx; act: Slo
       onDragEnter={() => setDragOver(true)}
       onDragLeave={() => setDragOver(false)}
       onDrop={(e) => { e.preventDefault(); setDragOver(false); act.dnd.onDrop() }}
-      className={`flex flex-col items-center justify-center gap-2 rounded-[13px] border border-dashed bg-surface/40 p-6 ${dragOver ? 'border-brand ring-1 ring-brand/40' : 'border-border'}`}
+      className={`flex min-h-[180px] flex-col items-center justify-center gap-3 rounded-2xl border border-dashed p-6 ${dragOver ? 'border-border-strong bg-hover' : 'border-border'}`}
     >
       <div className="relative">
-        <button onClick={() => setStyleOpen((v) => !v)} title="Change running style for this slot">
-          <StyleBadge style={style} full />
+        <button onClick={() => setStyleOpen((v) => !v)} title="Running style for this slot">
+          <StyleBadge style={style} full caret />
         </button>
-        {styleOpen && <StylePicker current={style} onPick={act.setStyle} onClose={() => setStyleOpen(false)} />}
+        {styleOpen && <StyleMenu ctx={ctx} current={style} onPick={act.setStyle} onClose={() => setStyleOpen(false)} />}
       </div>
-      <div className="text-[12px] text-faint">Empty slot</div>
       <div className="relative">
-        <button onClick={() => setSwapOpen((v) => !v)} className="rounded-md border border-border px-2 py-0.5 text-[11px] text-muted hover:text-text">Add horse</button>
+        <button onClick={() => setSwapOpen((v) => !v)} className="inline-flex items-center gap-1.5 text-[13px] text-muted hover:text-text">
+          <Icon d={ICON.plus} className="h-4 w-4" /> Add a horse
+        </button>
         {swapOpen && <HorsePicker ctx={ctx} style={style} onPick={(id) => id != null && act.pick(id)} onClose={() => setSwapOpen(false)} />}
       </div>
     </div>
   )
 }
 
-function TeamPanel({ category, slots, custom, ctx, aptOf, minRank, slotActions, onReset }: {
+function TeamPanel({ category, slots, custom, ctx, slotActions, onReset, skills, scale }: {
   category: Category
   slots: DisplaySlot[]
   custom: boolean
   ctx: PickerCtx
-  aptOf: AptOf
-  minRank: number
   slotActions: (i: number) => SlotActions
   onReset: () => void
+  skills: Record<string, Skill>
+  scale: number
 }) {
   const filled = slots.filter((s) => !s.empty)
   const total = filled.reduce((s, x) => s + (x.eval?.score ?? 0), 0)
   const dupStyle = new Set(filled.map((s) => s.style)).size < filled.length
 
   return (
-    <section className="rounded-2xl border border-border bg-surface/40 p-4">
-      <div className="mb-3 flex items-center justify-between px-1">
-        <div className="flex items-baseline gap-2.5">
-          <h2 className="text-[15px] font-semibold text-text">{CATEGORY_LABEL[category]}</h2>
-          <span className="text-[11px] text-faint">{CATEGORY_METERS[category]}</span>
+    <section>
+      <div className="mb-3 flex items-end justify-between gap-4">
+        <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
+          <h2 className="text-[18px] font-semibold tracking-tight text-text">{CATEGORY_LABEL[category]}</h2>
+          <span className="text-[12.5px] text-faint">{CATEGORY_METERS[category]}</span>
           {custom && (
-            <span className="rounded bg-white/10 px-1 text-[10px] font-bold uppercase text-muted" title="Set by hand — the optimizer won't change it">
-              Custom
+            <span className="inline-flex items-center gap-1 text-[12px] text-muted" title="Set by hand — the optimizer won't change it">
+              · edited
+              <button onClick={onReset} className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-faint hover:bg-hover hover:text-text" title="Let the optimizer pick this team again">
+                <Icon d={ICON.reset} className="h-3.5 w-3.5" /> auto
+              </button>
             </span>
           )}
-          {dupStyle && <span className="text-[11px] text-bad">· duplicate running styles</span>}
+          {dupStyle && <span className="text-[12px] text-bad" title="A shared running style loses the Good Positioning bonus">· two horses share a style</span>}
         </div>
-        <div className="flex items-center gap-3">
-          {custom && (
-            <button onClick={onReset} className="rounded-md border border-border px-2 py-0.5 text-[11px] text-brand hover:text-text" title="Let the optimizer pick this team again">
-              ↺ Auto
-            </button>
-          )}
-          <div className="flex items-baseline gap-1">
-            <span className="text-[18px] font-semibold text-text">{total}</span>
-            <span className="text-[10px] uppercase tracking-wide text-faint">pts</span>
-          </div>
+        <div className="text-right">
+          <span className="num text-[20px] font-semibold text-text">{fmt(total)}</span>
+          <span className="ml-1.5 text-[12px] text-faint">pts / race</span>
         </div>
       </div>
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
@@ -458,7 +402,7 @@ function TeamPanel({ category, slots, custom, ctx, aptOf, minRank, slotActions, 
           slot.empty ? (
             <EmptySlot key={`${i}-empty`} style={slot.style} ctx={ctx} act={slotActions(i)} />
           ) : (
-            <SlotCard key={`${i}-${slot.card!.cardId}`} slot={slot} category={category} idx={i} ctx={ctx} aptOf={aptOf} minRank={minRank} act={slotActions(i)} />
+            <SlotCard key={`${i}-${slot.card!.cardId}`} slot={slot} idx={i} ctx={ctx} act={slotActions(i)} skills={skills} scale={scale} />
           ),
         )}
       </div>
@@ -466,7 +410,6 @@ function TeamPanel({ category, slots, custom, ctx, aptOf, minRank, slotActions, 
   )
 }
 
-// Auto team → 3 explicit slots (missing ones become empty slots on unused styles).
 function padAuto(slots: { card: Card; style: Style }[]): CustomSlot[] {
   const out: CustomSlot[] = slots.map((s) => ({ card: s.card.cardId, style: s.style }))
   const free = STYLES.filter((s) => !out.some((o) => o.style === s))
@@ -491,29 +434,10 @@ export function Teams({ cards, skills, ttMeta }: { cards: Card[]; skills: Record
     return f
   }, [custom])
 
-  const built = useMemo(
-    () =>
-      buildAllTeams(cards, skills, owned, {
-        potentialLevel: 5,
-        includeEvent: settings.includeEvent,
-        minAptitude: settings.minAptitude,
-        requireSurface: settings.requireSurface,
-        uniqueAcrossTeams: settings.uniqueAcrossTeams,
-        fixed,
-      }),
-    [cards, skills, owned, settings, fixed],
-  )
+  const built = useMemo(() => buildAllTeams(cards, skills, owned, { ...settings, fixed }), [cards, skills, owned, settings, fixed])
 
-  const aptOf = useCallback<AptOf>((card, style) => effectiveApt(card, style, owned[card.cardId]), [owned])
-  const minRank = gradeRank(settings.minAptitude)
+  const cardById = useMemo(() => new Map(cards.map((c) => [c.cardId, c])), [cards])
 
-  const cardById = useMemo(() => {
-    const m = new Map<number, Card>()
-    for (const c of cards) m.set(c.cardId, c)
-    return m
-  }, [cards])
-
-  // Effective 3 slots per category: the player's custom team, else the auto pick.
   const teams = useMemo(() => {
     const m = {} as Record<Category, CustomSlot[]>
     for (const cat of CATEGORIES) m[cat] = custom[cat] ?? padAuto(built[cat].team.slots)
@@ -536,16 +460,11 @@ export function Teams({ cards, skills, ttMeta }: { cards: Card[]; skills: Record
 
   const evalForCat = useCallback(
     (category: Category): EvalFor =>
-      (card, style) => {
-        const st = owned[card.cardId] ?? defaultOwnedState()
-        return evalCard(card, style, category, skills, { potentialLevel: st.potential, includeEvent: settings.includeEvent }, STYLE_LABEL[style], CATEGORY_LABEL[category])
-      },
-    [owned, skills, settings.includeEvent],
+      (card, style) =>
+        evalCard(card, style, category, skills, scoreOptsFor(owned[card.cardId] ?? defaultOwnedState(), settings)),
+    [owned, skills, settings],
   )
 
-  // Put `cardId` into slot i of `cat`. A horse already in this team swaps places;
-  // in unique mode a horse from another custom team is taken out of it (an auto
-  // team simply re-picks without it).
   const pick = useCallback(
     (cat: Category, i: number, cardId: number | null) => {
       const next = teams[cat].map((s) => ({ ...s }))
@@ -572,8 +491,6 @@ export function Teams({ cards, skills, ttMeta }: { cards: Card[]; skills: Record
   )
 
   const drag = useRef<DragInfo | null>(null)
-
-  // Drag a horse onto another slot: same team → swap; other team → move it in.
   const handleDrop = useCallback(
     (dstCat: Category, dstIdx: number) => {
       const src = drag.current
@@ -592,49 +509,64 @@ export function Teams({ cards, skills, ttMeta }: { cards: Card[]; skills: Record
     [pick, teams, setCustomTeams],
   )
 
+  // Resolve every team's slots once (scores also set the shared bar scale).
+  const resolved = useMemo(() => {
+    const out = {} as Record<Category, DisplaySlot[]>
+    for (const category of CATEGORIES) {
+      const evalFor = evalForCat(category)
+      out[category] = teams[category].map((s) => {
+        const card = s.card != null ? cardById.get(s.card) : undefined
+        return card ? { style: s.style, card, eval: evalFor(card, s.style) } : { style: s.style, empty: true }
+      })
+    }
+    return out
+  }, [teams, cardById, evalForCat])
+  const scale = useMemo(() => Math.max(1, ...CATEGORIES.flatMap((c) => resolved[c].map((s) => s.eval?.score ?? 0))), [resolved])
+  const grand = CATEGORIES.reduce((n, c) => n + resolved[c].reduce((m, s) => m + (s.eval?.score ?? 0), 0), 0)
+
   const ownedCount = useMemo(() => Object.values(owned).filter((o) => o.owned).length, [owned])
   if (ownedCount === 0) {
     return (
-      <div className="rounded-2xl border border-border bg-surface p-10 text-center text-muted">
-        Mark the horses you own in the <b className="text-text">Roster</b> tab, then come back to see suggested teams.
+      <div className="mx-auto max-w-md rounded-2xl border border-border bg-surface p-10 text-center">
+        <div className="text-[15px] font-medium text-text">No horses yet</div>
+        <p className="mt-1.5 text-[13px] text-muted">
+          Mark the horses you own in <b className="text-text">Roster</b> (or import a umadump file from Settings) and the best teams appear here.
+        </p>
       </div>
     )
   }
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-10">
+      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-[13px] text-muted">
+        <span>
+          All five teams: <b className="num font-semibold text-text">{fmt(grand)}</b> expected skill points per race round
+        </span>
+        <span className="text-faint">· wit {settings.wit} · drag horses between slots to rearrange</span>
+      </div>
       {CATEGORIES.map((category) => {
-        const evalFor = evalForCat(category)
         const team = teams[category]
         const elsewhere = new Map<number, Category>()
         for (const c of CATEGORIES) if (c !== category) for (const s of teams[c]) if (s.card != null) elsewhere.set(s.card, c)
-        const slots: DisplaySlot[] = team.map((s) => {
-          const card = s.card != null ? cardById.get(s.card) : undefined
-          return card ? { style: s.style, card, eval: evalFor(card, s.style) } : { style: s.style, empty: true }
-        })
         const ctx: PickerCtx = {
           category,
           cards,
           owned,
-          evalFor,
-          aptOf,
-          minRank,
-          requireSurface: settings.requireSurface,
+          evalFor: evalForCat(category),
+          settings,
           metaIndex,
-          prioritizePopular: settings.prioritizePopular,
           teamIds: team.map((s) => s.card).filter((id): id is number => id != null),
           elsewhere,
-          uniqueAcrossTeams: settings.uniqueAcrossTeams,
         }
         return (
           <TeamPanel
             key={category}
             category={category}
-            slots={slots}
+            slots={resolved[category]}
             custom={!!custom[category]}
             ctx={ctx}
-            aptOf={aptOf}
-            minRank={minRank}
+            skills={skills}
+            scale={scale}
             onReset={() => setCustomTeams({ [category]: null })}
             slotActions={(i) => ({
               pick: (id) => pick(category, i, id),

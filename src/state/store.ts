@@ -23,6 +23,13 @@ export type CustomTeams = Partial<Record<Category, CustomSlot[]>>
 
 export interface Settings {
   includeEvent: boolean
+  // Pink skills: count a card's evolved skills in place of the ones they grow from.
+  includeEvolutions: boolean
+  // Count the current scenario's skills (every horse trained there gets them).
+  countScenario: boolean
+  // Typical race Wit of your trained horses (drives the skill wit check).
+  wit: number
+  // Floor only, never scored: below it a horse is not suggested for that style / race.
   minAptitude: Grade
   requireSurface: boolean
   uniqueAcrossTeams: boolean
@@ -85,7 +92,12 @@ export const useRoster = create<RosterState>()(
       owned: {},
       overrides: {},
       custom: {},
-      settings: { includeEvent: false, minAptitude: 'D', requireSurface: true, uniqueAcrossTeams: true, prioritizePopular: false, theme: 'dark' },
+      settings: {
+        includeEvent: false,
+        includeEvolutions: true,
+        countScenario: false,
+        wit: 1200,
+        minAptitude: 'E', requireSurface: true, uniqueAcrossTeams: true, prioritizePopular: false, theme: 'dark' },
 
       setOwned: (cardId, owned) =>
         set((s) => ({ owned: { ...s.owned, [cardId]: { ...ensure(s.owned, cardId), owned } } })),
@@ -174,6 +186,13 @@ export const useRoster = create<RosterState>()(
     }),
     {
       name: 'uma-tt-builder-v1',
+      version: 2,
+      // v2: aptitudes no longer scored; the old 'D' default floor becomes 'E' (parents fix up to E).
+      migrate: (persisted, version) => {
+        const p = (persisted ?? {}) as Partial<RosterState>
+        if (version < 2 && p.settings?.minAptitude === 'D') p.settings = { ...p.settings, minAptitude: 'E' }
+        return p as RosterState
+      },
       // Deep-merge persisted state so new settings get their defaults for existing users.
       merge: (persisted, current) => {
         const p = (persisted ?? {}) as Partial<RosterState>

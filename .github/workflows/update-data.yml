@@ -2,9 +2,10 @@ name: Refresh game data
 
 # Re-pulls EN game data from gametora + master.mdb daily so new global horses
 # (umas) and skills appear automatically. build_dataset.py rebuilds every card
-# from character-cards.raw.json, and classify_guaranteed.py re-scans skills for
-# criteria-matching entries — so both new umas and new scored skills are picked
-# up without manual edits. Commits only if something changed, then triggers the
+# from character-cards.raw.json, and build_tt_values.py recomputes every skill's
+# Team Trials activation chance, evolutions and scenario lists — so new umas,
+# skills and pink evolutions are picked up without manual edits. Commits only
+# if something changed, then triggers the
 # Pages deploy. Can also be run manually.
 on:
   schedule:

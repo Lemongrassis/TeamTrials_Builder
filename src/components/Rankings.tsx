@@ -18,6 +18,14 @@ const SUPPORT_TYPE: Record<string, string> = {
 const RARITY = (r?: number | null) => (r === 3 ? 'SSR' : r === 2 ? 'SR' : r === 1 ? 'R' : '')
 const pctOf = (count: number, teams: number) => (teams ? Math.round((100 * count) / teams) : 0)
 
+// Inherited uniques (9xxxxx) are the original unique (1xxxxx) passed down through a parent.
+function skillFor(skills: Record<string, Skill>, id: number): Skill | undefined {
+  const own = skills[String(id)]
+  if (own || id < 900000) return own
+  const base = skills[String(id - 800000)]
+  return base && { ...base, name: `${base.name} (inherited)`, rarity: 1 }
+}
+
 function StatRow({ stats }: { stats: TtStats }) {
   return (
     <div className="flex items-center justify-between gap-1 rounded-md border border-border bg-surface-2/60 px-2 py-1.5">
@@ -49,7 +57,7 @@ function SupportImg({ id, sup, size = 22 }: { id: number; sup?: SupportCard; siz
 
 function BuildRow({ build, supports, teams }: { build: TtBuildEntry; supports: Record<string, SupportCard>; teams: number }) {
   return (
-    <div className="flex items-center gap-2 rounded-md px-1 py-1 hover:bg-white/[0.04]">
+    <div className="flex items-center gap-2 rounded-md px-1 py-1 hover:bg-hover">
       <div className="flex flex-1 flex-wrap gap-1">
         {build.supports.map((id, i) => (
           <SupportImg key={`${id}-${i}`} id={id} sup={supports[String(id)]} />
@@ -69,7 +77,7 @@ function BuildRow({ build, supports, teams }: { build: TtBuildEntry; supports: R
 function SkillRow({ skill, id, count, teams }: { skill?: Skill; id: number; count: number; teams: number }) {
   const gold = (skill?.rarity ?? 0) >= 2
   return (
-    <div className="flex items-center gap-2 rounded-md px-1 py-1 hover:bg-white/[0.04]">
+    <div className="flex items-center gap-2 rounded-md px-1 py-1 hover:bg-hover">
       {skill ? (
         <img src={skillIcon(skill.iconid)} alt="" className="h-5 w-5 shrink-0 rounded" loading="lazy" draggable={false} onError={(e) => (e.currentTarget.style.visibility = 'hidden')} />
       ) : (
@@ -86,7 +94,7 @@ function SkillRow({ skill, id, count, teams }: { skill?: Skill; id: number; coun
 function SupportRow({ sc, id, count, teams }: { sc?: SupportCard; id: number; count: number; teams: number }) {
   const type = sc?.type ? SUPPORT_TYPE[sc.type] ?? sc.type : ''
   return (
-    <div className="flex items-center gap-2 rounded-md px-1 py-1 hover:bg-white/[0.04]">
+    <div className="flex items-center gap-2 rounded-md px-1 py-1 hover:bg-hover">
       <SupportImg id={id} sup={sc} size={20} />
       <span className="shrink-0 rounded bg-surface-2 px-1 text-[9px] font-bold uppercase text-muted">{RARITY(sc?.rarity)}</span>
       <span className="min-w-0 flex-1 truncate text-[12.5px] text-text" title={sc ? `${sc.name} ${sc.title}` : `#${id}`}>
@@ -132,7 +140,7 @@ function CardDetail({ entry, card, skills, supports, teams }: {
       )}
       <Section title="Top skills">
         {entry.skills.slice(0, 14).map((s) => (
-          <SkillRow key={s.skillId} skill={skills[String(s.skillId)]} id={s.skillId} count={s.count} teams={teams} />
+          <SkillRow key={s.skillId} skill={skillFor(skills, s.skillId)} id={s.skillId} count={s.count} teams={teams} />
         ))}
       </Section>
       <Section title="Top support cards">
@@ -156,7 +164,7 @@ function StyleColumn({ style, cell, cardById, skills, supports, teams }: {
   const tabBtn = (v: View) =>
     `flex-1 rounded-md px-2 py-1 text-[11px] ${view === v ? 'bg-accent-soft text-text' : 'border border-border text-muted hover:text-text'}`
   return (
-    <div className="rounded-[13px] border border-border bg-surface p-3">
+    <div className="rounded-2xl border border-border bg-surface p-4">
       <div className="mb-2 flex items-center justify-between">
         <StyleBadge style={style} full />
         <span className="text-[10px] uppercase tracking-wide text-faint">{cell.stats?.n ?? 0} picks</span>
@@ -170,7 +178,7 @@ function StyleColumn({ style, cell, cardById, skills, supports, teams }: {
             <div key={c.cardId}>
               <button
                 onClick={() => setOpen(isOpen ? null : c.cardId)}
-                className={`flex w-full items-center gap-2 rounded-md px-1 py-1 text-left hover:bg-white/[0.05] ${isOpen ? 'bg-accent-soft' : ''}`}
+                className={`flex w-full items-center gap-2 rounded-md px-1 py-1 text-left hover:bg-hover ${isOpen ? 'bg-accent-soft' : ''}`}
               >
                 {card ? <Avatar card={card} size={30} className="rounded-md" /> : <div className="h-[30px] w-[30px] rounded-md bg-surface-2" />}
                 <div className="min-w-0 flex-1">
@@ -209,7 +217,7 @@ function StyleColumn({ style, cell, cardById, skills, supports, teams }: {
       {view === 'skills' && (
         <div className="mt-1 max-h-80 space-y-0.5 overflow-auto border-t border-border pt-1">
           {cell.skills.map((s) => (
-            <SkillRow key={s.skillId} skill={skills[String(s.skillId)]} id={s.skillId} count={s.count} teams={teams} />
+            <SkillRow key={s.skillId} skill={skillFor(skills, s.skillId)} id={s.skillId} count={s.count} teams={teams} />
           ))}
         </div>
       )}
@@ -228,9 +236,9 @@ export function Rankings({ cards, skills, ttMeta, supports }: {
 
   if (!ttMeta || ttMeta.teams === 0) {
     return (
-      <div className="rounded-2xl border border-border bg-surface p-10 text-center text-muted">
-        No top-100 data loaded yet. Capture Team Trials rankings, run{' '}
-        <code className="rounded bg-surface-2 px-1">scripts/build_tt_meta.py</code>, then reload.
+      <div className="mx-auto max-w-md rounded-2xl border border-border bg-surface p-10 text-center">
+        <div className="text-[15px] font-medium text-text">No top-100 data yet</div>
+        <p className="mt-1.5 text-[13px] text-muted">The top-100 snapshot hasn&apos;t been collected for this build.</p>
       </div>
     )
   }
@@ -241,8 +249,8 @@ export function Rankings({ cards, skills, ttMeta, supports }: {
     )
 
   return (
-    <div className="space-y-4">
-      <p className="text-[12px] text-faint">
+    <div className="space-y-10">
+      <p className="-mt-4 text-[13px] text-faint">
         What the top {ttMeta.teams} players run, per race &amp; running style — average stats, horses, support builds and skills.
         Click a horse for its own breakdown. Percentages = share of those teams.
       </p>
@@ -250,8 +258,8 @@ export function Rankings({ cards, skills, ttMeta, supports }: {
         const styles = orderedStyles(cat)
         if (styles.length === 0) return null
         return (
-          <section key={cat} className="rounded-2xl border border-border bg-surface/40 p-4">
-            <h2 className="mb-3 px-1 text-[15px] font-semibold text-text">{CATEGORY_LABEL[cat]}</h2>
+          <section key={cat}>
+            <h2 className="mb-3 text-[18px] font-semibold tracking-tight text-text">{CATEGORY_LABEL[cat]}</h2>
             <div className="grid grid-cols-1 items-start gap-3 md:grid-cols-2 lg:grid-cols-3">
               {styles.map((st) => (
                 <StyleColumn key={st} style={st} cell={ttMeta.byCatStyle[cat]![st]!} cardById={cardById} skills={skills} supports={supports} teams={ttMeta.teams} />

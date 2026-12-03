@@ -3,138 +3,51 @@ import type { Card, Grade } from './types'
 import { useGameData } from './data/useGameData'
 import { parseUmadump } from './data/umadump'
 import { exportRoster, useRoster, type RosterExport } from './state/store'
-import { allGuaranteedEntries } from './scoring/classify'
+import { currentScenario, witCheck } from './scoring/value'
 import { Roster } from './components/Roster'
 import { Teams } from './components/Teams'
 import { Rankings } from './components/Rankings'
 import { Skills } from './components/Skills'
-import { Segmented, Toggle } from './components/ui'
+import { Icon, Popover, Segmented, Toggle } from './components/ui'
+import { ICON, btn, pct } from './components/tokens'
 
-type Tab = 'teams' | 'roster' | 'rankings' | 'skills'
+type Tab = 'teams' | 'roster' | 'skills' | 'rankings'
 
-const GITHUB_URL = 'https://github.com/DualChimerra'
+const REPO_URL = 'https://github.com/DualChimerra/TeamTrials_Builder'
 const KOFI_URL = 'https://ko-fi.com/dualchimerra'
 
-const I = {
-  trophy: 'M6 3h12v2a4 4 0 0 1-3 3.87V11a3 3 0 0 0 6 0M6 5V3m0 2a4 4 0 0 0 3 3.87M9 21h6m-3-3v3m0-3a3 3 0 0 1-3-3',
-  grid: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
-  chart: 'M4 20V10m6 10V4m6 16v-7M4 20h16',
-  spark: 'M13 2 4 14h7l-1 8 9-12h-7l1-8Z',
-  github:
-    'M12 2C6.48 2 2 6.58 2 12.25c0 4.53 2.87 8.37 6.84 9.73.5.1.68-.22.68-.49l-.01-1.86c-2.78.62-3.37-1.37-3.37-1.37-.46-1.18-1.11-1.5-1.11-1.5-.91-.63.07-.62.07-.62 1 .07 1.53 1.06 1.53 1.06.89 1.56 2.34 1.11 2.91.85.09-.66.35-1.11.63-1.37-2.22-.26-4.56-1.14-4.56-5.07 0-1.12.39-2.03 1.03-2.75-.1-.26-.45-1.3.1-2.71 0 0 .84-.27 2.75 1.05a9.3 9.3 0 0 1 5 0c1.91-1.32 2.75-1.05 2.75-1.05.55 1.41.2 2.45.1 2.71.64.72 1.03 1.63 1.03 2.75 0 3.94-2.34 4.81-4.57 5.06.36.32.68.94.68 1.9l-.01 2.81c0 .27.18.6.69.49A10.26 10.26 0 0 0 22 12.25C22 6.58 17.52 2 12 2Z',
-  heart: 'M12 21s-7-4.35-9.5-8.5C1 9.5 2.5 6 6 6c2 0 3 1.5 3 1.5S10 6 12 6s3.5 1 3.5 1.5S16 6 18 6c3.5 0 5 3.5 3.5 6.5C19 16.65 12 21 12 21Z',
-  sun: 'M12 4V2m0 20v-2m8-8h2M2 12h2m13.66-5.66 1.41-1.41M4.93 19.07l1.41-1.41m0-11.32L4.93 4.93m14.14 14.14-1.41-1.41M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z',
-  moon: 'M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79Z',
-  gear: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Zm7.4-3a7.5 7.5 0 0 0-.1-1l2-1.5-2-3.46-2.4 1a7.6 7.6 0 0 0-1.7-1l-.4-2.54H9.8L9.4 5.5a7.6 7.6 0 0 0-1.7 1l-2.4-1-2 3.46 2 1.5a7.6 7.6 0 0 0 0 2l-2 1.5 2 3.46 2.4-1c.5.4 1.1.74 1.7 1l.4 2.54h4.4l.4-2.54c.6-.26 1.2-.6 1.7-1l2.4 1 2-3.46-2-1.5c.07-.33.1-.66.1-1Z',
-  download: 'M12 3v12m0 0 4-4m-4 4-4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2',
-  upload: 'M12 21V9m0 0 4 4m-4-4-4 4M4 7V5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v2',
-}
-function Icon({ d, className = 'h-4 w-4' }: { d: string; className?: string }) {
-  return (
-    <svg viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
-      <path d={d} />
-    </svg>
-  )
-}
-function GithubMark({ className = 'h-4 w-4' }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 24 24" className={className} fill="currentColor" aria-hidden>
-      <path d={I.github} />
-    </svg>
-  )
+const GITHUB =
+  'M12 2C6.48 2 2 6.58 2 12.25c0 4.53 2.87 8.37 6.84 9.73.5.1.68-.22.68-.49l-.01-1.86c-2.78.62-3.37-1.37-3.37-1.37-.46-1.18-1.11-1.5-1.11-1.5-.91-.63.07-.62.07-.62 1 .07 1.53 1.06 1.53 1.06.89 1.56 2.34 1.11 2.91.85.09-.66.35-1.11.63-1.37-2.22-.26-4.56-1.14-4.56-5.07 0-1.12.39-2.03 1.03-2.75-.1-.26-.45-1.3.1-2.71 0 0 .84-.27 2.75 1.05a9.3 9.3 0 0 1 5 0c1.91-1.32 2.75-1.05 2.75-1.05.55 1.41.2 2.45.1 2.71.64.72 1.03 1.63 1.03 2.75 0 3.94-2.34 4.81-4.57 5.06.36.32.68.94.68 1.9l-.01 2.81c0 .27.18.6.69.49A10.26 10.26 0 0 0 22 12.25C22 6.58 17.52 2 12 2Z'
+
+const PAGES: Record<Tab, { label: string; title: string; sub: string }> = {
+  teams: {
+    label: 'Teams',
+    title: 'Your best teams',
+    sub: 'Three horses on three different running styles for each race, ranked by the Team Trials points their own skills are expected to earn.',
+  },
+  roster: {
+    label: 'Roster',
+    title: 'Roster',
+    sub: 'Mark the horses on your account with their stars and potential level — both change which skills they bring.',
+  },
+  skills: {
+    label: 'Skills',
+    title: 'Skills',
+    sub: 'Every skill on Global with its expected points for a race and style, and where to get it.',
+  },
+  rankings: {
+    label: 'Top-100',
+    title: 'Top-100 meta',
+    sub: 'What the top Team Trials players run, per race and running style.',
+  },
 }
 
-function Sidebar({
-  tab,
-  setTab,
-  ownedCount,
-  metaTeams,
-  skillsCount,
-  open,
-  onClose,
-}: {
-  tab: Tab
-  setTab: (t: Tab) => void
-  ownedCount: number
-  metaTeams: number
-  skillsCount: number
-  open: boolean
-  onClose: () => void
-}) {
-  const nav = (key: Tab, label: string, icon: string, count: number) => {
-    const active = tab === key
-    return (
-      <button
-        key={key}
-        onClick={() => {
-          setTab(key)
-          onClose()
-        }}
-        className={`flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-[13px] font-medium transition-colors ${
-          active ? 'bg-accent-soft text-text' : 'text-muted hover:bg-white/[0.04] hover:text-text'
-        }`}
-      >
-        <Icon d={icon} className="h-[18px] w-[18px]" />
-        <span className="flex-1 text-left">{label}</span>
-        <span className="text-[11px] text-faint">{count}</span>
-      </button>
-    )
-  }
-  return (
-    <aside
-      className={`fixed inset-y-0 left-0 z-40 flex w-[232px] flex-col border-r border-border bg-sidebar px-3 py-4 transition-transform duration-200 md:z-10 md:translate-x-0 ${
-        open ? 'translate-x-0 shadow-2xl' : '-translate-x-full'
-      }`}
-    >
-      <div className="flex items-center gap-2.5 px-1.5">
-        <div className="grid h-9 w-9 place-items-center rounded-xl bg-gradient-to-br from-[#7e88e0] to-[#5a63c9] text-[13px] font-bold text-white">
-          TT
-        </div>
-        <div className="leading-tight">
-          <div className="text-[14px] font-semibold text-text">Team Trials</div>
-          <div className="text-[11px] text-faint">Builder</div>
-        </div>
-      </div>
-
-      <div className="mt-6 px-1.5 text-[10px] font-semibold uppercase tracking-wider text-faint">Workspace</div>
-      <nav className="mt-2 space-y-1">
-        {nav('teams', 'Teams', I.trophy, 5)}
-        {nav('rankings', 'Top-100 meta', I.chart, metaTeams)}
-        {nav('skills', 'Skills', I.spark, skillsCount)}
-        {nav('roster', 'Roster', I.grid, ownedCount)}
-      </nav>
-
-      <div className="flex-1" />
-
-      <div className="space-y-1 border-t border-border pt-3">
-        <a
-          href={GITHUB_URL}
-          target="_blank"
-          rel="noreferrer"
-          className="flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-[13px] text-muted hover:text-text"
-        >
-          <GithubMark className="h-[18px] w-[18px]" /> Source
-        </a>
-        <a
-          href={KOFI_URL}
-          target="_blank"
-          rel="noreferrer"
-          className="flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-[13px] text-muted hover:text-text"
-        >
-          <Icon d={I.heart} className="h-[18px] w-[18px]" /> Support on Ko-fi
-        </a>
-      </div>
-    </aside>
-  )
-}
-
-function SettingsMenu({ cards }: { cards: Card[] }) {
+function SettingsPanel({ cards, onClose }: { cards: Card[]; onClose: () => void }) {
   const settings = useRoster((s) => s.settings)
-  const updateSettings = useRoster((s) => s.updateSettings)
+  const update = useRoster((s) => s.updateSettings)
   const importData = useRoster((s) => s.importData)
   const importOwnedCards = useRoster((s) => s.importOwnedCards)
   const reset = useRoster((s) => s.reset)
-  const [open, setOpen] = useState(false)
   const fileInput = useRef<HTMLInputElement>(null)
 
   const handleExport = () => {
@@ -145,31 +58,6 @@ function SettingsMenu({ cards }: { cards: Card[] }) {
     a.download = `tt-roster-${new Date().toISOString().slice(0, 10)}.json`
     a.click()
     URL.revokeObjectURL(url)
-  }
-
-  const handleImport = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0]
-    e.target.value = '' // allow re-importing the same file
-    if (!file) return
-    file
-      .text()
-      .then((txt) => {
-        const json: unknown = JSON.parse(txt)
-        const dump = parseUmadump(json)
-        if (dump) {
-          importUmadump(dump)
-          return
-        }
-        const data = json as RosterExport
-        if (!data || typeof data !== 'object' || (!data.owned && !data.overrides && !data.custom && !data.settings)) {
-          throw new Error('Not a roster file')
-        }
-        importData(data)
-        setOpen(false)
-      })
-      .catch(() =>
-        alert('Could not import: the file is neither a roster backup nor a umadump card_data.json / trained_chara_data.json.'),
-      )
   }
 
   const importUmadump = (dump: NonNullable<ReturnType<typeof parseUmadump>>) => {
@@ -184,192 +72,193 @@ function SettingsMenu({ cards }: { cards: Card[] }) {
     const replace =
       dump.kind === 'cards' &&
       confirm(
-        `Found ${matched.length} ${what}.\n\n` +
-          'OK — replace your roster: mark only these horses as owned.\n' +
-          'Cancel — merge: add them to the horses already marked.',
+        `Found ${matched.length} ${what}.\n\nOK — replace your roster: mark only these horses as owned.\nCancel — merge: add them to the horses already marked.`,
       )
     importOwnedCards(matched, replace)
-    setOpen(false)
-    alert(
-      `Imported ${matched.length} ${what}.` +
-        (unknown ? `\n${unknown} card(s) were skipped because they are not in the dataset yet.` : ''),
-    )
+    onClose()
+    alert(`Imported ${matched.length} ${what}.` + (unknown ? `\n${unknown} card(s) were skipped because they are not in the dataset yet.` : ''))
   }
 
+  const handleImport = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file) return
+    file
+      .text()
+      .then((txt) => {
+        const json: unknown = JSON.parse(txt)
+        const dump = parseUmadump(json)
+        if (dump) return importUmadump(dump)
+        const data = json as RosterExport
+        if (!data || typeof data !== 'object' || (!data.owned && !data.overrides && !data.custom && !data.settings)) throw new Error('Not a roster file')
+        importData(data)
+        onClose()
+      })
+      .catch(() => alert('Could not import: the file is neither a roster backup nor a umadump card_data.json / trained_chara_data.json.'))
+  }
+
+  const section = 'space-y-3 border-t border-border px-4 py-4 first:border-0'
+  const head = 'text-[11.5px] font-medium uppercase tracking-wider text-faint'
+
   return (
-    <div className="relative">
-      <button
-        onClick={() => setOpen((v) => !v)}
-        className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface px-2.5 py-1.5 text-[13px] text-muted hover:text-text"
-      >
-        <Icon d={I.gear} /> Settings
-      </button>
-      {open && (
-        <>
-          <div className="fixed inset-0 z-20" onClick={() => setOpen(false)} />
-          <div className="animate-fade-in absolute right-0 z-30 mt-2 w-64 space-y-2.5 rounded-xl border border-border bg-surface-2 p-3 text-left shadow-xl">
-            <Toggle
-              checked={settings.uniqueAcrossTeams}
-              onChange={(v) => updateSettings({ uniqueAcrossTeams: v })}
-              label="Unique horses across teams"
-            />
-            <Toggle
-              checked={settings.prioritizePopular}
-              onChange={(v) => updateSettings({ prioritizePopular: v })}
-              label="Prioritize top-100 picks in swap list"
-            />
-            <Toggle
-              checked={settings.includeEvent}
-              onChange={(v) => updateSettings({ includeEvent: v })}
-              label="Count event skills"
-            />
-            <Toggle
-              checked={settings.requireSurface}
-              onChange={(v) => updateSettings({ requireSurface: v })}
-              label="Require surface aptitude"
-            />
-            <div className="space-y-1 border-t border-border pt-2.5">
-              <div className="text-[11px] uppercase tracking-wide text-faint">Minimum aptitude</div>
-              <Segmented
-                value={settings.minAptitude}
-                onChange={(v: Grade) => updateSettings({ minAptitude: v })}
-                options={(['A', 'B', 'C', 'D', 'E', 'G'] as Grade[]).map((g) => ({ value: g, label: g }))}
-              />
-            </div>
-            <div className="space-y-1.5 border-t border-border pt-2.5">
-              <div className="text-[11px] uppercase tracking-wide text-faint">Roster backup</div>
-              <div className="flex gap-1.5">
-                <button
-                  onClick={handleExport}
-                  className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-border bg-surface px-2.5 py-1.5 text-[13px] text-muted hover:text-text"
-                >
-                  <Icon d={I.download} /> Export
-                </button>
-                <button
-                  onClick={() => fileInput.current?.click()}
-                  className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-border bg-surface px-2.5 py-1.5 text-[13px] text-muted hover:text-text"
-                >
-                  <Icon d={I.upload} /> Import
-                </button>
-                <input ref={fileInput} type="file" accept="application/json,.json" className="hidden" onChange={handleImport} />
-              </div>
-              <div className="text-[11px] leading-snug text-faint">
-                Import also accepts a umadump <code>card_data.json</code> (owned horses, ★, potential) or{' '}
-                <code>trained_chara_data.json</code>.
-              </div>
-            </div>
-            <button
-              onClick={() => {
-                if (confirm('Reset your whole roster?')) reset()
-              }}
-              className="w-full rounded-lg border border-bad/40 bg-bad/10 px-3 py-1.5 text-[13px] text-bad hover:bg-bad/20"
-            >
-              Reset roster
-            </button>
+    <Popover onClose={onClose} className="right-0 top-full max-h-[calc(100vh-80px)] w-[340px] overflow-y-auto">
+      <div className={section}>
+        <div className={head}>Scoring</div>
+        <div>
+          <div className="flex items-baseline justify-between">
+            <span className="text-[13px] text-text">Race wit</span>
+            <span className="num text-[12.5px] text-muted">
+              {settings.wit} · skills pass the wit check {pct(witCheck(settings.wit))}
+            </span>
           </div>
-        </>
-      )}
-    </div>
+          <input
+            type="range"
+            min={400}
+            max={1800}
+            step={50}
+            value={settings.wit}
+            onChange={(e) => update({ wit: Number(e.target.value) })}
+            className="mt-2 w-full accent-[var(--primary)]"
+          />
+          <div className="text-[11.5px] leading-snug text-faint">Typical wit of your trained horses. Uniques and stat passives skip the check.</div>
+        </div>
+        <Toggle checked={settings.includeEvolutions} onChange={(v) => update({ includeEvolutions: v })} label="Count pink (evolved) skills" hint="Assumes you meet the evolution conditions in training." />
+        <Toggle checked={settings.includeEvent} onChange={(v) => update({ includeEvent: v })} label="Count event skills" hint="Skills from the horse's own story events (not guaranteed)." />
+        <Toggle checked={settings.countScenario} onChange={(v) => update({ countScenario: v })} label={`Count ${currentScenario() ?? 'current scenario'} skills`} hint="Every horse trained in the current scenario gets them, so they're off by default. Older scenarios' skills always count." />
+      </div>
+      <div className={section}>
+        <div className={head}>Teams</div>
+        <Toggle checked={settings.uniqueAcrossTeams} onChange={(v) => update({ uniqueAcrossTeams: v })} label="Each horse in one team only" />
+        <Toggle checked={settings.prioritizePopular} onChange={(v) => update({ prioritizePopular: v })} label="Top-100 picks first in the swap list" />
+        <Toggle checked={settings.requireSurface} onChange={(v) => update({ requireSurface: v })} label="Check turf / dirt aptitude" />
+        <div className="flex items-center justify-between gap-3">
+          <div>
+            <div className="text-[13px] text-text">Aptitude floor</div>
+            <div className="text-[11.5px] leading-snug text-faint">Not scored — only hides horses below it.</div>
+          </div>
+          <Segmented
+            value={settings.minAptitude}
+            onChange={(v: Grade) => update({ minAptitude: v })}
+            options={(['B', 'C', 'D', 'E', 'G'] as Grade[]).map((g) => ({ value: g, label: g === 'G' ? 'Any' : g }))}
+          />
+        </div>
+      </div>
+      <div className={section}>
+        <div className={head}>Roster file</div>
+        <div className="flex gap-2">
+          <button onClick={handleExport} className={`${btn} flex-1`}>
+            <Icon d={ICON.download} /> Export
+          </button>
+          <button onClick={() => fileInput.current?.click()} className={`${btn} flex-1`}>
+            <Icon d={ICON.upload} /> Import
+          </button>
+          <input ref={fileInput} type="file" accept="application/json,.json" className="hidden" onChange={handleImport} />
+        </div>
+        <div className="text-[11.5px] leading-snug text-faint">
+          Import also reads umadump <code>card_data.json</code> (owned horses, ★, potential) and <code>trained_chara_data.json</code>.
+        </div>
+        <button onClick={() => confirm('Reset your whole roster?') && reset()} className="text-[12.5px] text-bad hover:underline">
+          Reset roster
+        </button>
+      </div>
+    </Popover>
   )
 }
 
 export default function App() {
   const { data, error, loading } = useGameData()
   const [tab, setTab] = useState<Tab>('teams')
-  const [navOpen, setNavOpen] = useState(false)
+  const [settingsOpen, setSettingsOpen] = useState(false)
   const owned = useRoster((s) => s.owned)
   const theme = useRoster((s) => s.settings.theme)
   const updateSettings = useRoster((s) => s.updateSettings)
   const ownedCount = useMemo(() => Object.values(owned).filter((o) => o.owned).length, [owned])
-  // depends on `data` so it recomputes after guaranteed_auto.json is merged in
-  const skillsCount = useMemo(() => (data ? allGuaranteedEntries().length : 0), [data])
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme
   }, [theme])
 
-  const title =
-    tab === 'teams' ? 'Suggested teams' : tab === 'rankings' ? 'Top-100 meta' : tab === 'skills' ? 'Scored skills' : 'Roster'
-  const subtitle =
-    tab === 'teams'
-      ? 'Three distinct styles per race · scored on guaranteed skills'
-      : tab === 'rankings'
-      ? `Most-used horses & skills per race and style · from the top ${data?.ttMeta?.teams ?? 100} Team Trials players`
-      : tab === 'skills'
-      ? 'Every guaranteed-activation skill that counts toward scoring · auto-updated from new releases'
-      : 'Mark the horses on your account, their stars and potential.'
+  const page = PAGES[tab]
+  const tabs: Tab[] = ['teams', 'roster', 'skills', 'rankings']
 
   return (
     <div className="min-h-full">
-      <Sidebar
-        tab={tab}
-        setTab={setTab}
-        ownedCount={ownedCount}
-        metaTeams={data?.ttMeta?.teams ?? 0}
-        skillsCount={skillsCount}
-        open={navOpen}
-        onClose={() => setNavOpen(false)}
-      />
-      {navOpen && (
-        <div className="fixed inset-0 z-30 bg-black/40 backdrop-blur-sm md:hidden" onClick={() => setNavOpen(false)} />
-      )}
-
-      <div className="md:ml-[232px]">
-        <div className="sticky top-0 z-10 flex items-center justify-between gap-3 border-b border-border bg-bg/85 px-4 py-4 backdrop-blur md:px-7">
-          <div className="flex min-w-0 items-center gap-2">
-            <button
-              onClick={() => setNavOpen(true)}
-              className="grid h-[34px] w-[34px] shrink-0 place-items-center rounded-lg border border-border bg-surface text-muted hover:text-text md:hidden"
-              title="Menu"
-              aria-label="Open menu"
-            >
-              <Icon d="M4 6h16M4 12h16M4 18h16" />
-            </button>
-            <div className="min-w-0">
-              <h1 className="truncate text-[18px] font-semibold text-text">{title}</h1>
-              <p className="truncate text-[12px] text-faint">{subtitle}</p>
-            </div>
-          </div>
+      <header className="sticky top-0 z-30 h-[57px] border-b border-border bg-bg/85 backdrop-blur-md">
+        <div className="mx-auto flex h-full max-w-[1280px] items-center gap-3 px-3 md:gap-6 md:px-8">
           <div className="flex shrink-0 items-center gap-2">
+            <span className="grid h-7 w-7 place-items-center rounded-lg bg-primary text-[11px] font-bold tracking-tight text-primary-fg">TT</span>
+            <span className="hidden text-[14px] font-semibold tracking-tight text-text sm:inline">Team Trials Builder</span>
+          </div>
+          <nav className="-mb-px flex h-full min-w-0 items-stretch gap-1 overflow-x-auto">
+            {tabs.map((t) => (
+              <button
+                key={t}
+                onClick={() => { setTab(t); setSettingsOpen(false) }}
+                className={`relative flex shrink-0 items-center gap-1.5 px-2.5 text-[13.5px] transition-colors ${
+                  tab === t ? 'text-text' : 'text-muted hover:text-text'
+                }`}
+              >
+                {PAGES[t].label}
+                {t === 'roster' && ownedCount > 0 && <span className="num rounded-full bg-hover px-1.5 text-[11px] text-muted">{ownedCount}</span>}
+                {tab === t && <span className="absolute inset-x-2 bottom-0 h-[2px] rounded-full bg-primary" />}
+              </button>
+            ))}
+          </nav>
+          <div className="ml-auto flex shrink-0 items-center gap-1.5">
+            <a href={REPO_URL} target="_blank" rel="noreferrer" className="hidden h-8 w-8 place-items-center rounded-lg text-muted hover:bg-hover hover:text-text sm:grid" title="Source on GitHub">
+              <svg viewBox="0 0 24 24" className="h-4 w-4" fill="currentColor" aria-hidden>
+                <path d={GITHUB} />
+              </svg>
+            </a>
             <button
               onClick={() => updateSettings({ theme: theme === 'dark' ? 'light' : 'dark' })}
-              className="grid h-[34px] w-[34px] place-items-center rounded-lg border border-border bg-surface text-muted hover:text-text"
+              className="grid h-8 w-8 place-items-center rounded-lg text-muted hover:bg-hover hover:text-text"
               title="Toggle theme"
             >
-              <Icon d={theme === 'dark' ? I.sun : I.moon} />
+              <Icon d={theme === 'dark' ? ICON.sun : ICON.moon} />
             </button>
-            <SettingsMenu cards={data?.cards ?? []} />
+            <div className="relative">
+              <button onClick={() => setSettingsOpen((v) => !v)} className={btn}>
+                <Icon d={ICON.sliders} /> <span className="hidden sm:inline">Settings</span>
+              </button>
+              {settingsOpen && <SettingsPanel cards={data?.cards ?? []} onClose={() => setSettingsOpen(false)} />}
+            </div>
           </div>
         </div>
+      </header>
 
-        <main className="px-4 py-6 md:px-7">
-          {loading && <div className="py-20 text-center text-muted">Loading game data…</div>}
-          {error && (
-            <div className="rounded-xl border border-bad/40 bg-bad/10 p-6 text-center text-bad">
-              Failed to load data: {error}
-            </div>
-          )}
-          {data && (
-            <div className="animate-fade-in">
-              {tab === 'teams' ? (
-                <Teams cards={data.cards} skills={data.skills} ttMeta={data.ttMeta} />
-              ) : tab === 'rankings' ? (
-                <Rankings cards={data.cards} skills={data.skills} ttMeta={data.ttMeta} supports={data.supports} />
-              ) : tab === 'skills' ? (
-                <Skills skills={data.skills} cards={data.cards} supports={data.supports} />
-              ) : (
-                <Roster cards={data.cards} />
-              )}
-            </div>
-          )}
-          <footer className="mt-10 text-[11px] text-faint">
-            <a href="https://github.com/DualChimerra/TeamTrials_Builder" target="_blank" rel="noreferrer" className="hover:text-muted">
-              Source on GitHub
-            </a>{' '}
-            · Data from gametora.com · Not affiliated with Cygames · Dataset v{data?.version ?? '…'}
-          </footer>
-        </main>
-      </div>
+      <main className="mx-auto max-w-[1280px] px-4 pb-16 pt-8 md:px-8">
+        <div className="mb-8 max-w-3xl">
+          <h1 className="text-[26px] font-semibold tracking-tight text-text">{page.title}</h1>
+          <p className="mt-1.5 text-[14px] leading-relaxed text-muted">{page.sub}</p>
+        </div>
+        {loading && <div className="py-24 text-center text-muted">Loading game data…</div>}
+        {error && <div className="rounded-2xl border border-bad/40 bg-bad/10 p-6 text-center text-bad">Failed to load data: {error}</div>}
+        {data && (
+          <div key={tab} className="animate-fade-in">
+            {tab === 'teams' ? (
+              <Teams cards={data.cards} skills={data.skills} ttMeta={data.ttMeta} />
+            ) : tab === 'rankings' ? (
+              <Rankings cards={data.cards} skills={data.skills} ttMeta={data.ttMeta} supports={data.supports} />
+            ) : tab === 'skills' ? (
+              <Skills skills={data.skills} cards={data.cards} supports={data.supports} values={data.values} />
+            ) : (
+              <Roster cards={data.cards} skills={data.skills} />
+            )}
+          </div>
+        )}
+        <footer className="mt-16 flex flex-wrap gap-x-3 gap-y-1 border-t border-border pt-6 text-[12px] text-faint">
+          <span>Data from gametora.com</span>
+          <span>·</span>
+          <span>Not affiliated with Cygames</span>
+          <span>·</span>
+          <span>Dataset v{data?.version ?? '…'}</span>
+          <span className="ml-auto flex gap-3">
+            <a href={REPO_URL} target="_blank" rel="noreferrer" className="hover:text-muted">GitHub</a>
+            <a href={KOFI_URL} target="_blank" rel="noreferrer" className="hover:text-muted">Ko-fi</a>
+          </span>
+        </footer>
+      </main>
     </div>
   )
 }

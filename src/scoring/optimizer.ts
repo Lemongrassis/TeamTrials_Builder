@@ -1,22 +1,23 @@
 import type { Card, Category, Grade, OwnedState, Skill, Style } from '../types'
-import { CATEGORY_DISTANCE, CATEGORY_LABEL, STYLE_LABEL, STYLES, CATEGORIES } from '../types'
-import { evalCard, type CardEval, type MatchOptions } from './classify'
+import { CATEGORY_DISTANCE, STYLES, CATEGORIES } from '../types'
+import { evalCard, type CardEval, type ScoreOptions } from './value'
 
 const GRADE_ORDER: Grade[] = ['S', 'A', 'B', 'C', 'D', 'E', 'F', 'G']
-function gradeRank(g: Grade): number {
+export function gradeRank(g: Grade): number {
   const i = GRADE_ORDER.indexOf(g)
   return i === -1 ? 99 : i
 }
-const MIN_APT = gradeRank('D')
 
 // Effective style aptitude = the per-card manual override, falling back to the base grade.
 export function effectiveApt(card: Card, style: Style, st?: OwnedState): Grade {
   return st?.aptStyle?.[style] ?? card.apt[style]
 }
 
-export interface BuildOptions extends MatchOptions {
-  minAptitude?: Grade // default D
-  requireSurface?: boolean // default true
+export interface BuildOptions extends Omit<ScoreOptions, 'stars' | 'potential'> {
+  // Aptitudes are not scored (parents raise them), only used as a floor:
+  // below this grade a horse is not suggested for that style / race.
+  minAptitude: Grade
+  requireSurface: boolean
 }
 
 export interface Slot {
@@ -30,31 +31,47 @@ export interface Team {
   total: number
   complete: boolean // 3 distinct styles filled
 }
-
-// Candidate (card, style) eval for a category, after eligibility.
 export interface Candidate {
   card: Card
   style: Style
   eval: CardEval
 }
 
-function aptEligible(card: Card, style: Style, category: Category, opts: BuildOptions, st?: OwnedState): boolean {
-  const minRank = opts.minAptitude ? gradeRank(opts.minAptitude) : MIN_APT
-  const reqSurface = opts.requireSurface ?? true
-  if (gradeRank(effectiveApt(card, style, st)) > minRank) return false
+// Why a horse is below the aptitude floor for a slot (empty = eligible).
+export function aptIssues(
+  card: Card,
+  style: Style,
+  category: Category,
+  opts: { minAptitude: Grade; requireSurface: boolean },
+  st?: OwnedState,
+): string[] {
+  const { minAptitude, requireSurface } = opts
+  const floor = gradeRank(minAptitude)
+  const out: string[] = []
+  const sg = effectiveApt(card, style, st)
+  if (gradeRank(sg) > floor) out.push(`style ${sg}`)
   const dist = CATEGORY_DISTANCE[category]
   if (dist) {
-    if (gradeRank(card.apt[dist]) > minRank) return false
-    if (reqSurface && gradeRank(card.apt.turf) > minRank) return false
-  } else {
-    // dirt category -> require dirt surface
-    if (reqSurface && gradeRank(card.apt.dirt) > minRank) return false
-  }
-  return true
+    if (gradeRank(card.apt[dist]) > floor) out.push(`distance ${card.apt[dist]}`)
+    if (requireSurface && gradeRank(card.apt.turf) > floor) out.push(`turf ${card.apt.turf}`)
+  } else if (requireSurface && gradeRank(card.apt.dirt) > floor) out.push(`dirt ${card.apt.dirt}`)
+  return out
 }
 
-function isLocked(state: OwnedState, category: Category): boolean {
-  return state.lockedGlobal || state.lockedCategories.includes(category)
+const isLocked = (state: OwnedState, category: Category) => state.lockedGlobal || state.lockedCategories.includes(category)
+
+export function scoreOptsFor(
+  st: OwnedState | undefined,
+  o: Pick<ScoreOptions, 'includeEvent' | 'includeEvolutions' | 'countScenario' | 'wit'>,
+): ScoreOptions {
+  return {
+    includeEvent: o.includeEvent,
+    includeEvolutions: o.includeEvolutions,
+    countScenario: o.countScenario,
+    wit: o.wit,
+    stars: st?.stars ?? 3,
+    potential: st?.potential ?? 5,
+  }
 }
 
 export function candidatesFor(
@@ -65,16 +82,13 @@ export function candidatesFor(
   opts: BuildOptions,
 ): Candidate[] {
   const out: Candidate[] = []
-  const catLabel = CATEGORY_LABEL[category]
   for (const card of cards) {
     const st = owned[card.cardId]
     if (!st || !st.owned || isLocked(st, category)) continue
-    // potential gating is per-card (the awakening level the player has reached)
-    const cardOpts: BuildOptions = { ...opts, potentialLevel: st.potential }
+    const so = scoreOptsFor(st, opts)
     for (const style of STYLES) {
-      if (!aptEligible(card, style, category, opts, st)) continue
-      const ev = evalCard(card, style, category, skills, cardOpts, STYLE_LABEL[style], catLabel)
-      out.push({ card, style, eval: ev })
+      if (aptIssues(card, style, category, opts, st).length) continue
+      out.push({ card, style, eval: evalCard(card, style, category, skills, so) })
     }
   }
   return out
@@ -90,77 +104,45 @@ const STYLE_TRIPLES: Style[][] = (() => {
 
 const TOP_K = 20
 
-export function buildTeam(
-  category: Category,
-  cands: Candidate[],
-  opts?: { excludeCardIds?: Set<number> },
-): Team {
+// Best 3 horses on 3 distinct styles (a shared style loses the position bonus).
+export function buildTeam(category: Category, cands: Candidate[], opts?: { excludeCardIds?: Set<number> }): Team {
   const exclude = opts?.excludeCardIds
-  // best candidate per (style) list, sorted desc, capped
   const byStyle = new Map<Style, Candidate[]>()
   for (const s of STYLES) byStyle.set(s, [])
-  for (const c of cands) {
-    if (exclude?.has(c.card.cardId)) continue
-    byStyle.get(c.style)!.push(c)
-  }
-  for (const s of STYLES) {
-    const list = byStyle.get(s)!
-    list.sort((a, b) => b.eval.score - a.eval.score)
-    byStyle.set(s, list.slice(0, TOP_K))
-  }
+  for (const c of cands) if (!exclude?.has(c.card.cardId)) byStyle.get(c.style)!.push(c)
+  for (const s of STYLES) byStyle.set(s, byStyle.get(s)!.sort((a, b) => b.eval.score - a.eval.score).slice(0, TOP_K))
 
   let best: Slot[] = []
   let bestTotal = -1
-
   for (const [s1, s2, s3] of STYLE_TRIPLES) {
-    const L1 = byStyle.get(s1)!
-    const L2 = byStyle.get(s2)!
-    const L3 = byStyle.get(s3)!
-    if (L1.length === 0 && L2.length === 0 && L3.length === 0) continue
-    for (const c1 of L1) {
-      for (const c2 of L2) {
+    for (const c1 of byStyle.get(s1)!)
+      for (const c2 of byStyle.get(s2)!) {
         if (c2.card.cardId === c1.card.cardId) continue
-        for (const c3 of L3) {
+        for (const c3 of byStyle.get(s3)!) {
           if (c3.card.cardId === c1.card.cardId || c3.card.cardId === c2.card.cardId) continue
           const total = c1.eval.score + c2.eval.score + c3.eval.score
           if (total > bestTotal) {
             bestTotal = total
-            best = [
-              { card: c1.card, style: s1, eval: c1.eval },
-              { card: c2.card, style: s2, eval: c2.eval },
-              { card: c3.card, style: s3, eval: c3.eval },
-            ]
+            best = [c1, c2, c3].map((c) => ({ card: c.card, style: c.style, eval: c.eval }))
           }
         }
       }
-    }
   }
 
-  // Fallback: couldn't form 3 distinct styles/cards — assemble best-effort distinct picks.
   if (best.length < 3) {
     const used = new Set<number>()
     const usedStyles = new Set<Style>()
     const slots: Slot[] = []
-    const flat = [...cands]
-      .filter((c) => !exclude?.has(c.card.cardId))
-      .sort((a, b) => b.eval.score - a.eval.score)
-    for (const c of flat) {
+    for (const c of [...cands].filter((c) => !exclude?.has(c.card.cardId)).sort((a, b) => b.eval.score - a.eval.score)) {
       if (slots.length >= 3) break
       if (used.has(c.card.cardId) || usedStyles.has(c.style)) continue
       used.add(c.card.cardId)
       usedStyles.add(c.style)
       slots.push({ card: c.card, style: c.style, eval: c.eval })
     }
-    return {
-      category,
-      slots,
-      total: slots.reduce((s, x) => s + x.eval.score, 0),
-      complete: slots.length === 3,
-    }
+    return { category, slots, total: slots.reduce((s, x) => s + x.eval.score, 0), complete: slots.length === 3 }
   }
-
-  // order slots by score desc (ace first)
-  best.sort((a, b) => b.eval.score - a.eval.score)
+  best.sort((a, b) => b.eval.score - a.eval.score) // ace first
   return { category, slots: best, total: bestTotal, complete: true }
 }
 
@@ -168,45 +150,30 @@ export function buildAllTeams(
   cards: Card[],
   skills: Record<string, Skill>,
   owned: Record<number, OwnedState>,
-  opts: BuildOptions & {
-    uniqueAcrossTeams?: boolean
-    // Categories whose team the player set by hand: not auto-built, and (in
-    // unique mode) their horses are kept out of every auto-built team.
-    fixed?: Partial<Record<Category, number[]>>
-  },
+  opts: BuildOptions & { uniqueAcrossTeams?: boolean; fixed?: Partial<Record<Category, number[]>> },
 ): Record<Category, { team: Team; candidates: Candidate[] }> {
   const result = {} as Record<Category, { team: Team; candidates: Candidate[] }>
-  const candidatesByCat = {} as Record<Category, Candidate[]>
-  for (const category of CATEGORIES) {
-    candidatesByCat[category] = candidatesFor(category, cards, skills, owned, opts)
-  }
+  const byCat = {} as Record<Category, Candidate[]>
+  for (const category of CATEGORIES) byCat[category] = candidatesFor(category, cards, skills, owned, opts)
 
   if (!opts.uniqueAcrossTeams) {
-    for (const category of CATEGORIES) {
-      result[category] = {
-        team: buildTeam(category, candidatesByCat[category]),
-        candidates: candidatesByCat[category],
-      }
-    }
+    for (const category of CATEGORIES) result[category] = { team: buildTeam(category, byCat[category]), candidates: byCat[category] }
     return result
   }
-
-  // Unique mode: a trained Uma can sit in only one team. Build sequentially,
-  // most-constrained category first (fewest distinct eligible cards), removing
-  // each team's cards from the pool so later teams can't reuse them.
-  const distinctCount = (cands: Candidate[]) => new Set(cands.map((c) => c.card.cardId)).size
-  const order = [...CATEGORIES].sort((a, b) => distinctCount(candidatesByCat[a]) - distinctCount(candidatesByCat[b]))
+  // A horse can run in one team only: most-constrained category first.
+  const distinct = (c: Candidate[]) => new Set(c.map((x) => x.card.cardId)).size
+  const order = [...CATEGORIES].sort((a, b) => distinct(byCat[a]) - distinct(byCat[b]))
   const used = new Set<number>()
   const fixed = opts.fixed ?? {}
   for (const ids of Object.values(fixed)) for (const id of ids ?? []) used.add(id)
   for (const category of order) {
     if (fixed[category]) {
-      result[category] = { team: { category, slots: [], total: 0, complete: false }, candidates: candidatesByCat[category] }
+      result[category] = { team: { category, slots: [], total: 0, complete: false }, candidates: byCat[category] }
       continue
     }
-    const team = buildTeam(category, candidatesByCat[category], { excludeCardIds: used })
+    const team = buildTeam(category, byCat[category], { excludeCardIds: used })
     for (const slot of team.slots) used.add(slot.card.cardId)
-    result[category] = { team, candidates: candidatesByCat[category] }
+    result[category] = { team, candidates: byCat[category] }
   }
   return result
 }

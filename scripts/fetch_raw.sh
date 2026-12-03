@@ -29,6 +29,9 @@ echo "==> Fetching gametora data files"
 fetch_key skills skills.raw.json
 fetch_key characters characters.raw.json
 fetch_key character-cards character-cards.raw.json
+fetch_key racetracks racetracks.raw.json
+fetch_key evolutions evolutions.raw.json
+fetch_key races races.raw.json
 
 echo "==> Fetching master.mdb (need_rank source)"
 curl -fsSL "https://github.com/SimpleSandman/UmaMusumeMasterMDB/raw/master/master.mdb" -o "$TMP/master.mdb"

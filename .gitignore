@@ -37,6 +37,7 @@ scripts/decode_hook.py
 scripts/extract_tt.py
 scripts/tt_meta.py
 scripts/build_tt_meta.py
+scripts/capture-top100.ps1
 scripts/sniff_umamoe.mjs
 scripts/umamoe_requests*.json
 scripts/tt_out/

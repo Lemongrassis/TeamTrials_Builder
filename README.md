@@ -21,9 +21,9 @@
 
 Team Trials scoring is unusual. Two things dominate a team's score:
 
-- **Guaranteed-activation skills.** Skills that always fire bank reliable points every race, and
-  **gold skills are worth ~2.4× a normal skill**. A horse stuffed with relevant guaranteed skills
-  out-scores a flashier one whose skills rarely trigger.
+- **Skill activations.** Every skill that fires pays points: white 500, gold 1 200, pink (evolved)
+  1 200, and the horse's own unique 1 500–2 600 depending on its stars. A skill only pays if its
+  condition actually happens in that race and running style — and if it passes the wit check.
 - **Distinct running styles.** Two horses on the same style fight each other for positioning
   bonuses — duplicating a style throws away **~4 000 points**. So a good team runs **three
   different styles**.
@@ -37,13 +37,14 @@ This tool encodes those rules. You tell it what you own; it tells you the best t
 | 🗂️ **Roster tracking** | Mark owned cards, **stars (★)**, **potential level (1–5)**, with search & filters. Saved in your browser. |
 | 📥 **umadump import** | Load your owned horses (with ★ and potential) straight from a [umadump](https://github.com/jalbarrang/umadump) `card_data.json` — or a `trained_chara_data.json` veteran list — via **Settings → Import**. |
 | 🏇 **5 teams** | Suggests 3 horses for each race category: **Sprint / Mile / Medium / Long / Dirt**. |
-| 🎯 **Smart assignment** | Picks **3 distinct running styles** per team and assigns each horse the style (aptitude ≥ your threshold) where its skills score best. |
-| 🥇 **Skill-tier scoring** | Only guaranteed-activation white/gold skills count: golds ≫ normals, lower-priority ("bracketed") skills discounted. Uniques and raw aptitude grades are **not** scored. |
+| 🎯 **Smart assignment** | Picks **3 distinct running styles** per team and assigns each horse the style where its skills earn the most. Aptitudes are a floor only (default E — parents fix the rest), never scored. |
+| 🥇 **Expected-points scoring** | Each horse is worth the points its own skills are expected to earn per race: unique (by ★), innate, potential skills up to its level, pink evolutions — × activation chance × wit check. |
+| 🌸 **Pink & scenario skills** | Evolved skills replace the skill they grow from. Skills of the current scenario (now Grandmasters) — which every horse trained there gets — are tagged and not counted by default; older scenarios' skills count normally. |
 | 🔄 **Quick Change** | Each slot has a dropdown of the next best-fitting horses (sorted by score) to swap in manually. |
 | 🔁 **Unique-across-teams toggle** | Keep every horse to one team (real Team Trials rules), or allow reuse. |
 | 🔒 **Locks** | Exclude a horse globally or per race category. |
-| 🧪 **Event-skill toggle** | Count training-event skills or ignore them. |
-| 💡 **"Why this horse?"** | Every pick explains its matched skills (origin · tier · reason) and the full score math. |
+| 🧪 **Toggles** | Race wit, event skills, pink skills, scenario skills. |
+| 💡 **Breakdown** | Every pick lists each skill with where it comes from, its chance to fire and the points it brings. |
 | 🏆 **Top-100 meta** | A dedicated tab showing what the **top 100 ranked players** actually field — per race & running style. *(see below)* |
 | ✨ **Meta-aware swaps** | Horses popular in the top-100 are tagged **Meta #N** right in the swap dropdown, with an optional "prioritize meta" mode. |
 
@@ -57,7 +58,7 @@ For **every race × running style** (Sprint / Mile / Medium / Long / Dirt × Fro
 - 🐎 **Most-used horses** — ranked by how many of the top 100 field them there, with usage %.
 - 🎴 **Support-card builds** — the actual support cards the top players trained those horses on.
 - 📊 **Average stats** — the real Speed / Stamina / Power / Guts / Wisdom the top teams hit.
-- ⚡ **Most-used skills** — the guaranteed-activation skills that win at the top, by frequency.
+- ⚡ **Most-used skills** — the skills that win at the top, by frequency.
 
 And it feeds back into team-building: in the swap dropdown, top-100 picks are flagged **Meta #N**, so
 you can match the meta using **the horses you already own**.
@@ -71,17 +72,23 @@ you can match the meta using **the horses you already own**.
 
 ```mermaid
 flowchart LR
-  A[Card skills<br/>inherit · potential · event · unique] --> B{Guaranteed<br/>activation?}
-  B -- no --> X[ignored]
-  B -- yes --> C{Relevant to assigned<br/>style + race category?}
-  C -- no --> X
-  C -- yes --> D[Weighted score<br/>gold ≫ normal · brackets ↓]
-  D --> F[Team = best 3 cards<br/>with 3 distinct styles]
+  A[Own skills<br/>unique by ★ · innate · potential · event · pink] --> B[Points per activation<br/>white 500 · gold 1200 · pink 1200 · unique 1500–2600]
+  B --> C[× chance the condition happens<br/>for this style + race]
+  C --> D[× wit check]
+  D --> E[Horse value]
+  E --> F[Team = best 3 horses<br/>on 3 distinct styles]
 ```
 
-- **Guaranteed lists** (general / per-style / per-distance / Trick) — [`src/scoring/guaranteedSkills.ts`](src/scoring/guaranteedSkills.ts)
-- **Matcher & weights** (normalises `◎/○` badges, drops `×` debuffs, matches official `name_en`) — [`src/scoring/classify.ts`](src/scoring/classify.ts)
-- **Team-assignment search** (per category, optional uniqueness across teams) — [`src/scoring/optimizer.ts`](src/scoring/optimizer.ts)
+- **Activation chances** are precomputed for every skill × running style × race by
+  [`scripts/build_tt_values.py`](scripts/build_tt_values.py) from the game's skill conditions:
+  position bands per style, Team Trials weather / ground / season odds, and the geometry of every
+  Team Trials course (corners, slopes, straights). Opponent-dependent conditions count 60 %.
+  Output: [`public/data/tt_values.json`](public/data/tt_values.json), rebuilt by the daily data refresh.
+- **Scoring** — [`src/scoring/value.ts`](src/scoring/value.ts)
+- **Team-assignment search** — [`src/scoring/optimizer.ts`](src/scoring/optimizer.ts)
+
+Not modelled: placement, win margin and other race-result points (they depend on stats and
+training, not on which horse you picked).
 
 ## Tech
 
@@ -107,6 +114,9 @@ card with its global release date, and the Roster's *Global (EN) only* filter pi
 Support-card names ([`public/data/supports.json`](public/data)) come from the same gametora data
 layer. The **top-100 meta** ([`public/data/tt_meta.json`](public/data)) is an aggregated, anonymous
 snapshot (usage counts per race & style — no player identities) of the current global top 100.
+It is built from the **real in-game ranking**: profiles opened in the game's Team Trials ranking
+are captured locally and only the aggregated counts are published (the collection tooling is kept
+out of this repo).
 
 Refresh manually any time:
 

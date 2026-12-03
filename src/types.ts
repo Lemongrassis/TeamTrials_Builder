@@ -67,6 +67,27 @@ export interface Dataset {
   cards: Card[]
 }
 
+// ---- Team Trials skill values (public/data/tt_values.json, scripts/build_tt_values.py) ----
+export interface SkillValue {
+  // activation chance in %, flat [style][category]: index = styleIdx * 5 + categoryIdx
+  p: number[]
+  pas?: 1 // stat passive: fires at the start, no wit check
+  t?: string[] // what the chance depends on: field / track / weather / ground / season / rush / ...
+}
+export interface Evolution {
+  old: number
+  new: number
+  cond: string[][] // AND of groups, OR inside a group
+}
+export interface TtValues {
+  skills: Record<string, SkillValue>
+  uniqueUp: Record<string, number> // 1-2★ card → its upgraded unique at ★3+
+  evolutions: Record<string, Evolution[]> // cardId → global evolutions
+  scenario: Record<string, number[]> // scenario name → skills any horse can get there
+  currentScenario: string // the Global scenario everyone trains in now: its skills aren't counted
+  model: { courses: Record<Category, number> }
+}
+
 // ---- Top-100 Team Trials meta (public/data/tt_meta.json) ----
 export interface TtSkillEntry {
   skillId: number
