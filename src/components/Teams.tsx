@@ -133,8 +133,8 @@ interface PickerCtx {
   evalFor: EvalFor
   settings: Settings
   metaIndex: MetaIndex
-  teamIds: number[]
-  elsewhere: Map<number, Category>
+  teamChars: number[] // characters (any costume) already in this team
+  elsewhere: Map<number, Category> // charId → the other team that runs this character
 }
 
 type PickRow = { card: Card; ev: CardEval; pop?: number; tags: string[]; warn: boolean }
@@ -147,6 +147,7 @@ function HorsePicker({ ctx, style, currentId, onPick, onClose }: { ctx: PickerCt
   const rows = useMemo(() => {
     const needle = q.trim().toLowerCase()
     const out: PickRow[] = []
+    const currentChar = currentId == null ? undefined : ctx.cards.find((c) => c.cardId === currentId)?.charId
     for (const card of ctx.cards) {
       if (card.cardId === currentId) continue
       const st = ctx.owned[card.cardId]
@@ -156,15 +157,16 @@ function HorsePicker({ ctx, style, currentId, onPick, onClose }: { ctx: PickerCt
       const tags = aptIssues(card, style, ctx.category, ctx.settings, st)
       if (!isOwned) tags.push('not owned')
       if (st && (st.lockedGlobal || st.lockedCategories.includes(ctx.category))) tags.push('locked')
-      const where = ctx.elsewhere.get(card.cardId)
-      if (ctx.teamIds.includes(card.cardId)) tags.push('in this team · swap')
+      const where = ctx.elsewhere.get(card.charId)
+      if (card.charId === currentChar) tags.push('other outfit')
+      else if (ctx.teamChars.includes(card.charId)) tags.push('in this team · swap')
       else if (where) tags.push(ctx.settings.uniqueAcrossTeams ? `in ${CATEGORY_LABEL[where]} · move` : `also in ${CATEGORY_LABEL[where]}`)
       out.push({
         card,
         ev: ctx.evalFor(card, style),
         pop: popRank(ctx.metaIndex, ctx.category, style, card.cardId),
         tags,
-        warn: tags.some((t) => !t.startsWith('also in')),
+        warn: tags.some((t) => !t.startsWith('also in') && t !== 'other outfit'),
       })
     }
     out.sort(
@@ -437,6 +439,7 @@ export function Teams({ cards, skills, ttMeta }: { cards: Card[]; skills: Record
   const built = useMemo(() => buildAllTeams(cards, skills, owned, { ...settings, fixed }), [cards, skills, owned, settings, fixed])
 
   const cardById = useMemo(() => new Map(cards.map((c) => [c.cardId, c])), [cards])
+  const charOf = useCallback((id: number | null | undefined) => (id == null ? undefined : cardById.get(id)?.charId), [cardById])
 
   const teams = useMemo(() => {
     const m = {} as Record<Category, CustomSlot[]>
@@ -467,22 +470,24 @@ export function Teams({ cards, skills, ttMeta }: { cards: Card[]; skills: Record
 
   const pick = useCallback(
     (cat: Category, i: number, cardId: number | null) => {
+      // One character per team (per roster with unique-across-teams), whatever the outfit.
       const next = teams[cat].map((s) => ({ ...s }))
       const patch: Partial<Record<Category, CustomSlot[]>> = {}
-      const j = cardId == null ? -1 : next.findIndex((s) => s.card === cardId)
-      if (j !== -1) next[j].card = next[i].card
+      const ch = charOf(cardId)
+      const j = ch == null ? -1 : next.findIndex((s, k) => k !== i && charOf(s.card) === ch)
+      if (j !== -1) next[j].card = charOf(next[i].card) === ch ? null : next[i].card
       next[i].card = cardId
       patch[cat] = next
-      if (cardId != null && settings.uniqueAcrossTeams) {
+      if (ch != null && settings.uniqueAcrossTeams) {
         for (const other of CATEGORIES) {
           const t = custom[other]
-          if (other === cat || !t?.some((s) => s.card === cardId)) continue
-          patch[other] = t.map((s) => (s.card === cardId ? { ...s, card: null } : s))
+          if (other === cat || !t?.some((s) => charOf(s.card) === ch)) continue
+          patch[other] = t.map((s) => (charOf(s.card) === ch ? { ...s, card: null } : s))
         }
       }
       setCustomTeams(patch)
     },
-    [teams, custom, settings.uniqueAcrossTeams, setCustomTeams],
+    [teams, custom, settings.uniqueAcrossTeams, setCustomTeams, charOf],
   )
 
   const setStyle = useCallback(
@@ -499,14 +504,15 @@ export function Teams({ cards, skills, ttMeta }: { cards: Card[]; skills: Record
       if (src.category === dstCat) return pick(dstCat, dstIdx, src.cardId)
       const patch: Partial<Record<Category, CustomSlot[]>> = {}
       const dst = teams[dstCat].map((s) => ({ ...s }))
-      const j = dst.findIndex((s) => s.card === src.cardId)
-      if (j !== -1) dst[j].card = dst[dstIdx].card
+      const ch = charOf(src.cardId)
+      const j = dst.findIndex((s, k) => k !== dstIdx && charOf(s.card) === ch)
+      if (j !== -1) dst[j].card = charOf(dst[dstIdx].card) === ch ? null : dst[dstIdx].card
       dst[dstIdx].card = src.cardId
       patch[dstCat] = dst
       patch[src.category] = teams[src.category].map((s, k) => (k === src.idx ? { ...s, card: null } : s))
       setCustomTeams(patch)
     },
-    [pick, teams, setCustomTeams],
+    [pick, teams, setCustomTeams, charOf],
   )
 
   // Resolve every team's slots once (scores also set the shared bar scale).
@@ -524,6 +530,7 @@ export function Teams({ cards, skills, ttMeta }: { cards: Card[]; skills: Record
   const scale = useMemo(() => Math.max(1, ...CATEGORIES.flatMap((c) => resolved[c].map((s) => s.eval?.score ?? 0))), [resolved])
   const grand = CATEGORIES.reduce((n, c) => n + resolved[c].reduce((m, s) => m + (s.eval?.score ?? 0), 0), 0)
 
+  const anyCustom = CATEGORIES.some((c) => !!custom[c])
   const ownedCount = useMemo(() => Object.values(owned).filter((o) => o.owned).length, [owned])
   if (ownedCount === 0) {
     return (
@@ -543,11 +550,20 @@ export function Teams({ cards, skills, ttMeta }: { cards: Card[]; skills: Record
           All five teams: <b className="num font-semibold text-text">{fmt(grand)}</b> expected skill points per race round
         </span>
         <span className="text-faint">· wit {settings.wit} · drag horses between slots to rearrange</span>
+        {anyCustom && (
+          <button
+            onClick={() => setCustomTeams(Object.fromEntries(CATEGORIES.map((c) => [c, null])))}
+            className="ml-auto inline-flex items-center gap-1 rounded-md px-2 py-1 text-[12.5px] text-muted hover:bg-hover hover:text-text"
+            title="Drop every manual edit and let the optimizer pick all five teams again"
+          >
+            <Icon d={ICON.reset} className="h-3.5 w-3.5" /> Auto all teams
+          </button>
+        )}
       </div>
       {CATEGORIES.map((category) => {
         const team = teams[category]
         const elsewhere = new Map<number, Category>()
-        for (const c of CATEGORIES) if (c !== category) for (const s of teams[c]) if (s.card != null) elsewhere.set(s.card, c)
+        for (const c of CATEGORIES) if (c !== category) for (const s of teams[c]) { const ch = charOf(s.card); if (ch != null) elsewhere.set(ch, c) }
         const ctx: PickerCtx = {
           category,
           cards,
@@ -555,7 +571,7 @@ export function Teams({ cards, skills, ttMeta }: { cards: Card[]; skills: Record
           evalFor: evalForCat(category),
           settings,
           metaIndex,
-          teamIds: team.map((s) => s.card).filter((id): id is number => id != null),
+          teamChars: team.map((s) => charOf(s.card)).filter((id): id is number => id != null),
           elsewhere,
         }
         return (

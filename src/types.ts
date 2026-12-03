@@ -85,6 +85,7 @@ export interface TtValues {
   evolutions: Record<string, Evolution[]> // cardId → global evolutions
   scenario: Record<string, number[]> // scenario name → skills any horse can get there
   currentScenario: string // the Global scenario everyone trains in now: its skills aren't counted
+  versions?: Record<string, number[]> // skill → its linked versions (◎/○ upgrade, gold ↔ white base)
   model: { courses: Record<Category, number> }
 }
 

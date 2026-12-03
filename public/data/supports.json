@@ -1496,7 +1496,7 @@
 "eventSkills": [
 200672
 ],
-"releaseEn": null
+"releaseEn": "2026-08-12"
 },
 "10080": {
 "name": "K.S.Miracle",
@@ -1515,7 +1515,7 @@
 "eventSkills": [
 202042
 ],
-"releaseEn": null
+"releaseEn": "2026-08-12"
 },
 "10081": {
 "name": "Tsurumaru Tsuyoshi",
@@ -1554,7 +1554,7 @@
 "eventSkills": [
 200222
 ],
-"releaseEn": null
+"releaseEn": "2026-09-01"
 },
 "10083": {
 "name": "Light Hello",
@@ -1569,7 +1569,7 @@
 201522,
 201532
 ],
-"releaseEn": null
+"releaseEn": "2026-07-22"
 },
 "10084": {
 "name": "Tanino Gimlet",
@@ -1588,7 +1588,7 @@
 "eventSkills": [
 201552
 ],
-"releaseEn": null
+"releaseEn": "2026-08-26"
 },
 "10085": {
 "name": "Sakura Laurel",
@@ -1610,7 +1610,7 @@
 "eventSkills": [
 200861
 ],
-"releaseEn": null
+"releaseEn": "2026-09-28"
 },
 "10086": {
 "name": "Yamanin Zephyr",
@@ -1632,7 +1632,7 @@
 "eventSkills": [
 202412
 ],
-"releaseEn": null
+"releaseEn": "2026-10-14"
 },
 "10087": {
 "name": "Aston Machan",
@@ -1652,7 +1652,7 @@
 "eventSkills": [
 202042
 ],
-"releaseEn": null
+"releaseEn": "2026-11-05"
 },
 "10088": {
 "name": "Mejiro Ramonu",
@@ -1674,7 +1674,7 @@
 "eventSkills": [
 201112
 ],
-"releaseEn": null
+"releaseEn": "2026-12-01"
 },
 "10089": {
 "name": "Jungle Pocket",
@@ -1694,7 +1694,7 @@
 "eventSkills": [
 202422
 ],
-"releaseEn": null
+"releaseEn": "2026-12-01"
 },
 "10090": {
 "name": "Hokko Tarumae",
@@ -1735,7 +1735,7 @@
 "eventSkills": [
 201601
 ],
-"releaseEn": null
+"releaseEn": "2026-12-01"
 },
 "10092": {
 "name": "Copano Rickey",
@@ -2787,6 +2787,133 @@
 ],
 "releaseEn": null
 },
+"10145": {
+"name": "Kiseki",
+"title": "",
+"rarity": 1,
+"type": "stamina",
+"urlName": "10145-kiseki",
+"hintSkills": [
+200352,
+200452,
+200532,
+201601,
+202012,
+202682,
+202812,
+202822,
+203642,
+204092,
+204482,
+204492
+],
+"eventSkills": [
+200162
+],
+"releaseEn": null
+},
+"10146": {
+"name": "Efforia",
+"title": "",
+"rarity": 1,
+"type": "speed",
+"urlName": "10146-efforia",
+"hintSkills": [
+200012,
+200332,
+200362,
+201312,
+201322,
+202662,
+203632,
+203862,
+204012,
+204202,
+204572,
+204702
+],
+"eventSkills": [
+204372
+],
+"releaseEn": null
+},
+"10147": {
+"name": "Rulership",
+"title": "",
+"rarity": 1,
+"type": "stamina",
+"urlName": "10147-rulership",
+"hintSkills": [
+200162,
+200512,
+200732,
+201142,
+202662,
+203312,
+203432,
+204202
+],
+"eventSkills": [
+203512
+],
+"releaseEn": null
+},
+"10148": {
+"name": "Samson Big",
+"title": "",
+"rarity": 1,
+"type": "guts",
+"urlName": "10148-samson-big",
+"hintSkills": [
+200552,
+201262,
+201282,
+201292,
+201522,
+202132,
+202392,
+202462,
+203472
+],
+"eventSkills": [
+203032
+],
+"releaseEn": null
+},
+"10149": {
+"name": "Azuma",
+"title": "",
+"rarity": 1,
+"type": "friend",
+"urlName": "10149-azuma",
+"hintSkills": [],
+"eventSkills": [
+204812,
+202552,
+202551,
+200512
+],
+"releaseEn": null
+},
+"10150": {
+"name": "Believe",
+"title": "",
+"rarity": 1,
+"type": "speed",
+"urlName": "10150-believe",
+"hintSkills": [
+200342,
+200652,
+200962,
+200992,
+202792,
+202802,
+203012,
+203922
+],
+"eventSkills": [],
+"releaseEn": null
+},
 "20001": {
 "name": "Fuji Kiseki",
 "title": "[Well, Look Who's Home]",
@@ -3789,7 +3916,7 @@
 201292,
 201192
 ],
-"releaseEn": null
+"releaseEn": "2026-07-16"
 },
 "20051": {
 "name": "K.S.Miracle",
@@ -3809,7 +3936,7 @@
 200962,
 202042
 ],
-"releaseEn": null
+"releaseEn": "2026-08-12"
 },
 "20052": {
 "name": "Tsurumaru Tsuyoshi",
@@ -3828,7 +3955,7 @@
 201382,
 201402
 ],
-"releaseEn": null
+"releaseEn": "2026-09-01"
 },
 "20053": {
 "name": "Narita Top Road",
@@ -3847,7 +3974,7 @@
 200252,
 200722
 ],
-"releaseEn": null
+"releaseEn": "2026-09-24"
 },
 "20054": {
 "name": "TM Opera O",
@@ -3870,7 +3997,7 @@
 200572,
 200142
 ],
-"releaseEn": null
+"releaseEn": "2026-10-14"
 },
 "20055": {
 "name": "Aston Machan",
@@ -3895,7 +4022,7 @@
 202392,
 202042
 ],
-"releaseEn": null
+"releaseEn": "2026-11-05"
 },
 "20056": {
 "name": "Jungle Pocket",
@@ -3917,7 +4044,7 @@
 200642,
 202422
 ],
-"releaseEn": null
+"releaseEn": "2026-12-01"
 },
 "20057": {
 "name": "Mejiro Dober",
@@ -3937,7 +4064,7 @@
 200062,
 201072
 ],
-"releaseEn": null
+"releaseEn": "2026-12-01"
 },
 "20058": {
 "name": "Symboli Rudolf",
@@ -3960,7 +4087,7 @@
 200012,
 200232
 ],
-"releaseEn": null
+"releaseEn": "2026-12-01"
 },
 "20059": {
 "name": "Agnes Tachyon",
@@ -3983,7 +4110,7 @@
 202032,
 201542
 ],
-"releaseEn": null
+"releaseEn": "2026-12-01"
 },
 "20060": {
 "name": "Hishi Akebono",
@@ -4004,7 +4131,7 @@
 200962,
 200652
 ],
-"releaseEn": null
+"releaseEn": "2026-12-01"
 },
 "20061": {
 "name": "Gold Ship",
@@ -4859,6 +4986,74 @@
 "eventSkills": [
 204042,
 200881
+],
+"releaseEn": null
+},
+"20100": {
+"name": "Calstone Light O",
+"title": "",
+"rarity": 2,
+"type": "speed",
+"urlName": "20100-calstone-light-o",
+"hintSkills": [
+200182,
+200982,
+201242,
+201292,
+202862,
+203012,
+203482,
+203942
+],
+"eventSkills": [
+200962,
+200362,
+202992
+],
+"releaseEn": null
+},
+"20101": {
+"name": "Zenno Rob Roy",
+"title": "",
+"rarity": 2,
+"type": "guts",
+"urlName": "20101-zenno-rob-roy",
+"hintSkills": [
+200472,
+200512,
+201631,
+202662,
+202792,
+203032,
+203652,
+204142
+],
+"eventSkills": [
+203642,
+201102
+],
+"releaseEn": null
+},
+"20102": {
+"name": "Stay Gold",
+"title": "",
+"rarity": 2,
+"type": "power",
+"urlName": "20102-stay-gold",
+"hintSkills": [
+200192,
+200602,
+202152,
+203172,
+203432,
+203852,
+203862,
+204362,
+204442
+],
+"eventSkills": [
+203742,
+200362
 ],
 "releaseEn": null
 },
@@ -5902,7 +6097,7 @@
 201522,
 201532
 ],
-"releaseEn": null
+"releaseEn": "2026-07-22"
 },
 "30053": {
 "name": "Taiki Shuttle",
@@ -6960,7 +7155,7 @@
 202371,
 201542
 ],
-"releaseEn": null
+"releaseEn": "2026-07-22"
 },
 "30102": {
 "name": "El Condor Pasa",
@@ -7166,7 +7361,7 @@
 202071,
 200142
 ],
-"releaseEn": null
+"releaseEn": "2026-07-16"
 },
 "30111": {
 "name": "Tokai Teio",
@@ -7189,7 +7384,7 @@
 200331,
 201312
 ],
-"releaseEn": null
+"releaseEn": "2026-07-27"
 },
 "30112": {
 "name": "Twin Turbo",
@@ -7211,7 +7406,7 @@
 202391,
 200532
 ],
-"releaseEn": null
+"releaseEn": "2026-07-27"
 },
 "30113": {
 "name": "Biwa Hayahide",
@@ -7237,7 +7432,7 @@
 201201,
 200752
 ],
-"releaseEn": null
+"releaseEn": "2026-07-27"
 },
 "30114": {
 "name": "Daiichi Ruby",
@@ -7264,7 +7459,7 @@
 202401,
 200672
 ],
-"releaseEn": null
+"releaseEn": "2026-08-12"
 },
 "30115": {
 "name": "Mejiro Palmer",
@@ -7288,7 +7483,7 @@
 200531,
 200162
 ],
-"releaseEn": null
+"releaseEn": "2026-08-18"
 },
 "30116": {
 "name": "Daitaku Helios",
@@ -7313,7 +7508,7 @@
 201652,
 200302
 ],
-"releaseEn": null
+"releaseEn": "2026-08-18"
 },
 "30117": {
 "name": "Shinko Windy",
@@ -7337,7 +7532,7 @@
 202341,
 201072
 ],
-"releaseEn": null
+"releaseEn": "2026-08-18"
 },
 "30118": {
 "name": "Symboli Kris S",
@@ -7360,7 +7555,7 @@
 202421,
 200222
 ],
-"releaseEn": null
+"releaseEn": "2026-09-01"
 },
 "30119": {
 "name": "Mejiro Ardan",
@@ -7379,7 +7574,7 @@
 200571,
 200881
 ],
-"releaseEn": null
+"releaseEn": "2026-09-07"
 },
 "30120": {
 "name": "Yaeno Muteki",
@@ -7402,7 +7597,7 @@
 200721,
 201112
 ],
-"releaseEn": null
+"releaseEn": "2026-09-07"
 },
 "30121": {
 "name": "Mihono Bourbon",
@@ -7423,7 +7618,7 @@
 200711,
 200432
 ],
-"releaseEn": null
+"releaseEn": "2026-07-22"
 },
 "30122": {
 "name": "Eishin Flash",
@@ -7445,7 +7640,7 @@
 201383,
 200292
 ],
-"releaseEn": null
+"releaseEn": "2026-09-24"
 },
 "30123": {
 "name": "Narita Brian",
@@ -7470,7 +7665,7 @@
 202471,
 201641
 ],
-"releaseEn": null
+"releaseEn": "2026-09-28"
 },
 "30124": {
 "name": "Air Groove",
@@ -7494,7 +7689,7 @@
 200591,
 200502
 ],
-"releaseEn": null
+"releaseEn": "2026-09-28"
 },
 "30125": {
 "name": "Sakura Laurel",
@@ -7518,7 +7713,7 @@
 202121,
 200861
 ],
-"releaseEn": null
+"releaseEn": "2026-09-28"
 },
 "30126": {
 "name": "Yamanin Zephyr",
@@ -7542,7 +7737,7 @@
 202411,
 202412
 ],
-"releaseEn": null
+"releaseEn": "2026-10-14"
 },
 "30127": {
 "name": "Special Week",
@@ -7567,7 +7762,7 @@
 200491,
 200762
 ],
-"releaseEn": null
+"releaseEn": "2026-10-20"
 },
 "30128": {
 "name": "Sweep Tosho",
@@ -7590,7 +7785,7 @@
 202161,
 202491
 ],
-"releaseEn": null
+"releaseEn": "2026-10-20"
 },
 "30129": {
 "name": "Grass Wonder",
@@ -7611,7 +7806,7 @@
 200801,
 200292
 ],
-"releaseEn": null
+"releaseEn": "2026-10-20"
 },
 "30130": {
 "name": "K.S.Miracle",
@@ -7632,7 +7827,7 @@
 201901,
 202042
 ],
-"releaseEn": null
+"releaseEn": "2026-11-05"
 },
 "30131": {
 "name": "Marvelous Sunday",
@@ -7655,7 +7850,7 @@
 200471,
 200052
 ],
-"releaseEn": null
+"releaseEn": "2026-11-09"
 },
 "30132": {
 "name": "Biko Pegasus",
@@ -7678,7 +7873,7 @@
 201393,
 200962
 ],
-"releaseEn": null
+"releaseEn": "2026-11-09"
 },
 "30133": {
 "name": "Hishi Akebono",
@@ -7699,7 +7894,7 @@
 200991,
 200652
 ],
-"releaseEn": null
+"releaseEn": "2026-11-09"
 },
 "30134": {
 "name": "Mejiro Ramonu",
@@ -7724,7 +7919,7 @@
 202531,
 201112
 ],
-"releaseEn": null
+"releaseEn": "2026-12-01"
 },
 "30135": {
 "name": "Katsuragi Ace",
@@ -7748,7 +7943,7 @@
 200731,
 201601
 ],
-"releaseEn": null
+"releaseEn": "2026-12-01"
 },
 "30136": {
 "name": "Symboli Kris S",
@@ -7769,7 +7964,7 @@
 202091,
 200222
 ],
-"releaseEn": null
+"releaseEn": "2026-12-01"
 },
 "30137": {
 "name": "Ancestors & Guides",
@@ -7795,7 +7990,7 @@
 201571,
 202552
 ],
-"releaseEn": null
+"releaseEn": "2026-12-01"
 },
 "30138": {
 "name": "Nice Nature",
@@ -7953,7 +8148,7 @@
 200631,
 201552
 ],
-"releaseEn": null
+"releaseEn": "2026-08-26"
 },
 "30146": {
 "name": "Oguri Cap",
@@ -7980,7 +8175,7 @@
 202431,
 200042
 ],
-"releaseEn": null
+"releaseEn": "2026-09-07"
 },
 "30147": {
 "name": "Jungle Pocket",
@@ -8096,7 +8291,7 @@
 },
 "30152": {
 "name": "TM Opera O",
-"title": "[All'alba vincerò!]",
+"title": "[All'alba Vincerò!]",
 "rarity": 3,
 "type": "intelligence",
 "urlName": "30152-tm-opera-o",
@@ -10076,6 +10271,9 @@
 200332,
 202802,
 202792,
+200362,
+202662,
+201591,
 203502,
 201611,
 202092,
@@ -11702,6 +11900,590 @@
 201661,
 201662,
 202792
+],
+"releaseEn": null
+},
+"30306": {
+"name": "Nice Nature",
+"title": "",
+"rarity": 3,
+"type": "intelligence",
+"urlName": "30306-nice-nature",
+"hintSkills": [
+201382,
+201392,
+202092,
+202612,
+203252,
+203512,
+203572,
+203682,
+203742,
+203792,
+203812,
+203832,
+204222
+],
+"eventSkills": [
+203672,
+203571,
+203681,
+200462
+],
+"releaseEn": null
+},
+"30307": {
+"name": "Kiseki",
+"title": "",
+"rarity": 3,
+"type": "stamina",
+"urlName": "30307-kiseki",
+"hintSkills": [
+200352,
+200452,
+200532,
+201601,
+202012,
+202682,
+202812,
+202822,
+203642,
+204092,
+204482,
+204492
+],
+"eventSkills": [
+203262,
+202821,
+204481,
+202681,
+200162
+],
+"releaseEn": null
+},
+"30308": {
+"name": "Almond Eye",
+"title": "",
+"rarity": 3,
+"type": "guts",
+"urlName": "30308-almond-eye",
+"hintSkills": [
+200022,
+200492,
+201651,
+201702,
+202602,
+202652,
+203312,
+203632,
+203862,
+204222,
+204502
+],
+"eventSkills": [
+203172,
+203631,
+204501,
+200024,
+202742
+],
+"releaseEn": null
+},
+"30309": {
+"name": "Fusaichi Pandora",
+"title": "",
+"rarity": 3,
+"type": "intelligence",
+"urlName": "30309-fusaichi-pandora",
+"hintSkills": [
+200182,
+200582,
+202172,
+202432,
+202702,
+204002,
+204082,
+204332
+],
+"eventSkills": [
+201341,
+203172
+],
+"releaseEn": null
+},
+"30310": {
+"name": "Red Desire",
+"title": "",
+"rarity": 3,
+"type": "intelligence",
+"urlName": "30310-red-desire",
+"hintSkills": [
+200732,
+201142,
+201352,
+202532,
+202602,
+203572
+],
+"eventSkills": [
+202101,
+203672
+],
+"releaseEn": null
+},
+"30311": {
+"name": "Efforia",
+"title": "",
+"rarity": 3,
+"type": "speed",
+"urlName": "30311-efforia",
+"hintSkills": [
+200012,
+200332,
+200362,
+201312,
+201322,
+202662,
+203632,
+203862,
+204012,
+204202,
+204572,
+204702
+],
+"eventSkills": [
+204072,
+204532,
+204701,
+204531,
+204571,
+203712,
+203711,
+204372
+],
+"releaseEn": null
+},
+"30312": {
+"name": "Mr. C.B.",
+"title": "",
+"rarity": 3,
+"type": "speed",
+"urlName": "30312-mr-cb",
+"hintSkills": [
+200642,
+201452,
+201462,
+202022,
+202382,
+202522,
+202852,
+202872,
+202932,
+203582,
+203762,
+203902,
+204522,
+204632,
+204642
+],
+"eventSkills": [
+203582,
+202892,
+202021,
+204521,
+202871,
+202851,
+202022
+],
+"releaseEn": null
+},
+"30313": {
+"name": "Rulership",
+"title": "",
+"rarity": 3,
+"type": "stamina",
+"urlName": "30313-rulership",
+"hintSkills": [
+200162,
+200512,
+200732,
+201142,
+202662,
+203312,
+203432,
+204202
+],
+"eventSkills": [
+201701,
+203512
+],
+"releaseEn": null
+},
+"30314": {
+"name": "Haru Urara",
+"title": "",
+"rarity": 3,
+"type": "power",
+"urlName": "30314-haru-urara",
+"hintSkills": [
+201672,
+202272,
+202302,
+202332,
+203093,
+203103,
+203602,
+203982,
+204102,
+204662
+],
+"eventSkills": [
+202272,
+201671,
+204661,
+200302
+],
+"releaseEn": null
+},
+"30315": {
+"name": "Biko Pegasus",
+"title": "",
+"rarity": 3,
+"type": "guts",
+"urlName": "30315-biko-pegasus",
+"hintSkills": [
+200192,
+200652,
+200962,
+200972,
+202402,
+202752,
+203012,
+203042,
+203452,
+203922,
+204672,
+204682
+],
+"eventSkills": [
+203872,
+202751,
+204671,
+200194,
+200962
+],
+"releaseEn": null
+},
+"30316": {
+"name": "Samson Big",
+"title": "",
+"rarity": 3,
+"type": "guts",
+"urlName": "30316-samson-big",
+"hintSkills": [
+200552,
+201262,
+201282,
+201292,
+201522,
+202132,
+202392,
+202462,
+203472
+],
+"eventSkills": [
+201253,
+203032
+],
+"releaseEn": null
+},
+"30317": {
+"name": "Matikanetannhauser",
+"title": "",
+"rarity": 3,
+"type": "speed",
+"urlName": "30317-matikanetannhauser",
+"hintSkills": [
+200592,
+201382,
+201392,
+201412,
+202452,
+202612,
+202622,
+203322,
+203332,
+203592,
+203672,
+204432,
+204442,
+204712
+],
+"eventSkills": [
+204022,
+202621,
+204711,
+200831
+],
+"releaseEn": null
+},
+"30318": {
+"name": "Rice Shower",
+"title": "",
+"rarity": 3,
+"type": "guts",
+"urlName": "30318-rice-shower",
+"hintSkills": [
+200062,
+200562,
+200582,
+201342,
+201532,
+201581,
+201591,
+204332
+],
+"eventSkills": [
+201323,
+200152
+],
+"releaseEn": null
+},
+"30319": {
+"name": "Narita Brian",
+"title": "",
+"rarity": 3,
+"type": "intelligence",
+"urlName": "30319-narita-brian",
+"hintSkills": [
+201312,
+201322,
+201532,
+202372,
+202472,
+202482,
+202982,
+203132,
+203992,
+204082,
+204112,
+204152,
+204222,
+204362,
+204372
+],
+"eventSkills": [
+204412,
+202371,
+204151,
+201641
+],
+"releaseEn": null
+},
+"30320": {
+"name": "Admire Groove",
+"title": "",
+"rarity": 3,
+"type": "intelligence",
+"urlName": "30320-admire-groove",
+"hintSkills": [
+200192,
+200492,
+201102,
+201112,
+201611,
+202532,
+202652,
+203802,
+203852,
+204052,
+204122,
+204222,
+204722
+],
+"eventSkills": [
+201651,
+203801,
+204721,
+202082
+],
+"releaseEn": null
+},
+"30321": {
+"name": "Duramente",
+"title": "",
+"rarity": 3,
+"type": "power",
+"urlName": "30321-duramente",
+"hintSkills": [
+200512,
+201492,
+202382,
+202882,
+202922,
+203152,
+203752,
+204182
+],
+"eventSkills": [
+201463,
+202602
+],
+"releaseEn": null
+},
+"30322": {
+"name": "Mayano Top Gun",
+"title": "",
+"rarity": 3,
+"type": "power",
+"urlName": "30322-mayano-top-gun",
+"hintSkills": [
+200062,
+200362,
+201601,
+203242,
+203502,
+203652,
+203852,
+204072,
+204182,
+204512,
+204732,
+204742,
+204752,
+204762
+],
+"eventSkills": [
+210052,
+203501,
+204731,
+204741,
+204751,
+200362
+],
+"releaseEn": null
+},
+"30323": {
+"name": "Azuma",
+"title": "",
+"rarity": 3,
+"type": "friend",
+"urlName": "30323-azuma",
+"hintSkills": [],
+"eventSkills": [
+204812,
+202552,
+202551,
+200512
+],
+"releaseEn": null
+},
+"30324": {
+"name": "No Reason",
+"title": "",
+"rarity": 3,
+"type": "stamina",
+"urlName": "30324-no-reason",
+"hintSkills": [
+201102,
+201112,
+202152,
+202602,
+203432,
+203622,
+203682,
+203742,
+203822,
+204042,
+204112,
+204132,
+204372,
+204772
+],
+"eventSkills": [
+203621,
+204771,
+201702
+],
+"releaseEn": null
+},
+"30325": {
+"name": "Dantsu Flame",
+"title": "",
+"rarity": 3,
+"type": "guts",
+"urlName": "30325-dantsu-flame",
+"hintSkills": [
+201312,
+201322,
+203032,
+203222,
+203232,
+203422,
+203472,
+204082,
+204162,
+204362,
+204412,
+204692,
+204822
+],
+"eventSkills": [
+204002,
+203221,
+204821,
+202472
+],
+"releaseEn": null
+},
+"30326": {
+"name": "Air Shakur",
+"title": "",
+"rarity": 3,
+"type": "speed",
+"urlName": "30326-air-shakur",
+"hintSkills": [
+201172,
+201182,
+201692,
+202422,
+202562,
+202592,
+203362,
+203562,
+204112,
+204132,
+204293,
+204432,
+204782
+],
+"eventSkills": [
+203252,
+202421,
+204781,
+202561,
+200472
+],
+"releaseEn": null
+},
+"30327": {
+"name": "Believe",
+"title": "",
+"rarity": 3,
+"type": "speed",
+"urlName": "30327-believe",
+"hintSkills": [
+200342,
+200652,
+200962,
+200992,
+202792,
+202802,
+203012,
+203922
+],
+"eventSkills": [
+200973
 ],
 "releaseEn": null
 }

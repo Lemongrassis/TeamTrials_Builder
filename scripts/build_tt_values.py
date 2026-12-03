@@ -390,12 +390,32 @@ def evo_text(c, race_name):
 # are left out of a horse's value (everyone trains there now, so every horse gets
 # them); older scenarios' skills count like any other skill. Update on a new scenario.
 CURRENT_SCENARIO = "Grandmasters"
-SCENARIO = {
-    "Grandmasters": [210261, 210262, 210271, 210272, 210281, 210282, 200154, 200511],
+# Scenario-mechanic skills (not tagged by gametora); each skill's ◎/○/gold/white versions are added below.
+SCENARIO_MECHANIC = {
+    "Grandmasters": [210261, 210271, 210281],
     "Grand Concert": [210091, 210101, 210111, 210121, 210131, 210141],
-    "Unity Cup": [210012, 210022, 210032, 210042, 210052],
-    "Trackblazer": [210062],
+    "Unity Cup": [210011, 210021, 210031, 210041, 210051],
+    "Trackblazer": [210061],
 }
+# gametora's `sce_e`: skills taught by a scenario's own events (scenario-names ids). Global scenarios only.
+SCENARIO_EVENT_IDS = {2: "Unity Cup", 3: "Grand Concert", 4: "Trackblazer", 5: "Grandmasters"}
+
+
+def scenario_skills(skills):
+    """Scenario name -> every skill a horse trained there can learn from the scenario itself."""
+    by_id = {s["id"]: s for s in skills}
+    out: dict[str, set[int]] = {}
+    # Mechanic skills come with their ◎/○ versions; event-tagged ones are exact (their versions,
+    # e.g. Firm Conditions ○ next to Firm Course Menace, are ordinary skills).
+    for name, ids in SCENARIO_MECHANIC.items():
+        out[name] = set(ids)
+        for i in ids:
+            out[name].update(v for v in by_id.get(i, {}).get("versions") or [] if v in by_id)
+    for s in skills:
+        for sid in s.get("sce_e") or []:
+            if sid in SCENARIO_EVENT_IDS:
+                out.setdefault(SCENARIO_EVENT_IDS[sid], set()).add(s["id"])
+    return {name: sorted(ids) for name, ids in out.items()}
 
 
 def main():
@@ -462,7 +482,10 @@ def main():
         "skills": out_sk,
         "uniqueUp": unique_up,
         "evolutions": evolutions,
-        "scenario": SCENARIO,
+        "scenario": scenario_skills(skills),
+        # Linked versions of a skill (◎ upgrade of a ○, the white base of a gold): learnable
+        # wherever the skill itself is.
+        "versions": {str(s["id"]): s["versions"] for s in skills if s.get("versions")},
         "currentScenario": CURRENT_SCENARIO,
     }
     os.makedirs(OUT, exist_ok=True)

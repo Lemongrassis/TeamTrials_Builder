@@ -104,12 +104,13 @@ const STYLE_TRIPLES: Style[][] = (() => {
 
 const TOP_K = 20
 
-// Best 3 horses on 3 distinct styles (a shared style loses the position bonus).
-export function buildTeam(category: Category, cands: Candidate[], opts?: { excludeCardIds?: Set<number> }): Team {
-  const exclude = opts?.excludeCardIds
+// Best 3 horses on 3 distinct styles (a shared style loses the position bonus). A character
+// can run once: two costumes (cards) of the same horse never share a team.
+export function buildTeam(category: Category, cands: Candidate[], opts?: { excludeCharIds?: Set<number> }): Team {
+  const exclude = opts?.excludeCharIds
   const byStyle = new Map<Style, Candidate[]>()
   for (const s of STYLES) byStyle.set(s, [])
-  for (const c of cands) if (!exclude?.has(c.card.cardId)) byStyle.get(c.style)!.push(c)
+  for (const c of cands) if (!exclude?.has(c.card.charId)) byStyle.get(c.style)!.push(c)
   for (const s of STYLES) byStyle.set(s, byStyle.get(s)!.sort((a, b) => b.eval.score - a.eval.score).slice(0, TOP_K))
 
   let best: Slot[] = []
@@ -117,9 +118,9 @@ export function buildTeam(category: Category, cands: Candidate[], opts?: { exclu
   for (const [s1, s2, s3] of STYLE_TRIPLES) {
     for (const c1 of byStyle.get(s1)!)
       for (const c2 of byStyle.get(s2)!) {
-        if (c2.card.cardId === c1.card.cardId) continue
+        if (c2.card.charId === c1.card.charId) continue
         for (const c3 of byStyle.get(s3)!) {
-          if (c3.card.cardId === c1.card.cardId || c3.card.cardId === c2.card.cardId) continue
+          if (c3.card.charId === c1.card.charId || c3.card.charId === c2.card.charId) continue
           const total = c1.eval.score + c2.eval.score + c3.eval.score
           if (total > bestTotal) {
             bestTotal = total
@@ -133,10 +134,10 @@ export function buildTeam(category: Category, cands: Candidate[], opts?: { exclu
     const used = new Set<number>()
     const usedStyles = new Set<Style>()
     const slots: Slot[] = []
-    for (const c of [...cands].filter((c) => !exclude?.has(c.card.cardId)).sort((a, b) => b.eval.score - a.eval.score)) {
+    for (const c of [...cands].filter((c) => !exclude?.has(c.card.charId)).sort((a, b) => b.eval.score - a.eval.score)) {
       if (slots.length >= 3) break
-      if (used.has(c.card.cardId) || usedStyles.has(c.style)) continue
-      used.add(c.card.cardId)
+      if (used.has(c.card.charId) || usedStyles.has(c.style)) continue
+      used.add(c.card.charId)
       usedStyles.add(c.style)
       slots.push({ card: c.card, style: c.style, eval: c.eval })
     }
@@ -160,19 +161,20 @@ export function buildAllTeams(
     for (const category of CATEGORIES) result[category] = { team: buildTeam(category, byCat[category]), candidates: byCat[category] }
     return result
   }
-  // A horse can run in one team only: most-constrained category first.
-  const distinct = (c: Candidate[]) => new Set(c.map((x) => x.card.cardId)).size
+  // A horse (character, in any costume) can run in one team only: most-constrained category first.
+  const distinct = (c: Candidate[]) => new Set(c.map((x) => x.card.charId)).size
   const order = [...CATEGORIES].sort((a, b) => distinct(byCat[a]) - distinct(byCat[b]))
   const used = new Set<number>()
   const fixed = opts.fixed ?? {}
-  for (const ids of Object.values(fixed)) for (const id of ids ?? []) used.add(id)
+  const charOf = new Map(cards.map((c) => [c.cardId, c.charId]))
+  for (const ids of Object.values(fixed)) for (const id of ids ?? []) used.add(charOf.get(id) ?? -id)
   for (const category of order) {
     if (fixed[category]) {
       result[category] = { team: { category, slots: [], total: 0, complete: false }, candidates: byCat[category] }
       continue
     }
-    const team = buildTeam(category, byCat[category], { excludeCardIds: used })
-    for (const slot of team.slots) used.add(slot.card.cardId)
+    const team = buildTeam(category, byCat[category], { excludeCharIds: used })
+    for (const slot of team.slots) used.add(slot.card.charId)
     result[category] = { team, candidates: byCat[category] }
   }
   return result

@@ -56,4 +56,7 @@ PY
 
 echo "==> Rebuilding dataset"
 python3 "$ROOT/scripts/build_dataset.py"
+# Support cards too: their Global release dates decide which skills the app treats as obtainable.
+echo "==> Rebuilding support cards"
+python3 "$ROOT/scripts/build_supports.py"
 echo "==> Done. Review the diff in public/data/ and data/raw/."

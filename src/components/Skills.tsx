@@ -1,7 +1,7 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import type { Card, Category, Skill, Style, SupportCard, TtValues } from '../types'
 import { CATEGORIES, CATEGORY_LABEL, STYLES, STYLE_LABEL } from '../types'
-import { charThumb, supportIcon } from '../data/load'
+import { charThumb, skillIcon, supportIcon } from '../data/load'
 import { useRoster } from '../state/store'
 import { POINTS, TAG_LABEL, chanceOf, currentScenario, evolutionsOf, isCurrentScenario, kindOf, scenarioOf, skillValue, uniquePoints, witCheck, type Kind } from '../scoring/value'
 import { Chips, Icon, KindTag, ScenarioTag, Segmented, SkillIcon } from './ui'
@@ -20,9 +20,11 @@ interface Sources {
   evolve: Evo[]
   supRandom: SupportEntry[]
   supEvent: SupportEntry[]
+  linked: number[] // obtainable skills this one is a version of (◎ upgrade of a ○, gold of a white)
 }
-const emptySources = (): Sources => ({ unique: [], charRandom: [], charEvent: [], evolve: [], supRandom: [], supEvent: [] })
-const sourceCount = (s: Sources) => s.unique.length + s.charRandom.length + s.charEvent.length + s.evolve.length + s.supRandom.length + s.supEvent.length
+const emptySources = (): Sources => ({ unique: [], charRandom: [], charEvent: [], evolve: [], supRandom: [], supEvent: [], linked: [] })
+const sourceCount = (s: Sources) =>
+  s.unique.length + s.charRandom.length + s.charEvent.length + s.evolve.length + s.supRandom.length + s.supEvent.length + s.linked.length
 
 interface Row {
   skill: Skill
@@ -101,6 +103,12 @@ function SourcesPopover({ src, skills }: { src: Sources; skills: Record<string, 
       </Group>
       <Group title="Support event" n={src.supEvent.length}>
         {src.supEvent.map((s) => <Entry key={s.id} img={supportIcon(s.id)} name={s.name} sub={s.title} />)}
+      </Group>
+      <Group title="Version of (upgrade / gold ↔ white)" n={src.linked.length}>
+        {src.linked.map((id) => {
+          const sk = skills[String(id)]
+          return <Entry key={id} img={sk ? skillIcon(sk.iconid) : ''} name={sk?.name ?? `Skill #${id}`} />
+        })}
       </Group>
     </div>
   )
@@ -196,6 +204,10 @@ export function Skills({
       for (const id of new Set(sc.eventSkills ?? [])) at(id).supEvent.push(sup)
     }
     for (const ids of Object.values(values?.scenario ?? {})) for (const id of ids) at(id)
+    // A ◎ upgrade or the gold/white pair of an obtainable skill is obtainable too.
+    for (const id of [...map.keys()]) {
+      for (const v of values?.versions?.[String(id)] ?? []) if (!map.get(v)?.linked.includes(id)) at(v).linked.push(id)
+    }
     for (const e of map.values()) {
       e.unique.sort(byCard)
       e.charRandom.sort(byCard)
