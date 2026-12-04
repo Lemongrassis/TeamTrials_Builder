@@ -38,13 +38,16 @@ export function loadGameData(): Promise<GameData> {
     const ds: Dataset = await dsRes.json()
     const skills: Record<string, Skill> = await skRes.json()
     // Optional files: the app still works without them (scores are 0 without tt_values).
-    const [ttMeta, supports, values, scenarios] = await Promise.all([
+    const [ttMeta, supports, values, scenarios, effects] = await Promise.all([
       optional<TtMeta>('tt_meta.json'),
       optional<Record<string, SupportCard>>('supports.json'),
       optional<TtValues>('tt_values.json'),
       optional<ScenarioInfo[]>('scenarios.json'),
+      optional<Record<string, Pick<SupportCard, 'charId' | 'effects' | 'unique'>>>('support_effects.json'),
     ])
     setValues(values)
+    // deck-builder data (character, effects by level) lives in its own file
+    if (supports && effects) for (const [id, e] of Object.entries(effects)) if (supports[id]) Object.assign(supports[id], e)
     return { cards: ds.cards, skills, version: ds.version, ttMeta, supports: supports ?? {}, values, scenarios: scenarios ?? [] }
   })()
   return cache

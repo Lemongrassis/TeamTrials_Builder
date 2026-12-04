@@ -1,8 +1,10 @@
 """
-Build public/data/supports.json — a support_id -> {name, rarity, type, effects, ...}
-map — and public/data/scenarios.json (Global scenarios and their scenario-linked
-support cards), fetched from gametora (same source as the rest of the dataset).
-Used by the Rankings tab to name support cards and by the deck builder to rate them.
+Build, from gametora (same source as the rest of the dataset):
+ - public/data/supports.json         support_id -> {name, rarity, type, skills, ...}
+                                     (names support cards in Rankings / Skills)
+ - public/data/support_effects.json  support_id -> {charId, effects, unique}
+                                     (rates cards in the deck builder)
+ - public/data/scenarios.json        Global scenarios and their scenario-linked cards
 
 Run: scripts/.venv/bin/python scripts/build_supports.py
 """
@@ -14,6 +16,7 @@ import urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(__file__))
 OUT = os.path.join(ROOT, "public/data/supports.json")
+OUT_EFF = os.path.join(ROOT, "public/data/support_effects.json")
 OUT_SCEN = os.path.join(ROOT, "public/data/scenarios.json")
 UA = "Mozilla/5.0 (compatible; uma-ttbuilder/1.0)"
 
@@ -28,6 +31,7 @@ def main():
     h = man["support-cards"]
     cards = fetch(f"https://gametora.com/data/umamusume/support-cards.{h}.json")
     out = {}
+    eff = {}
     for c in cards:
         sid = c.get("support_id")
         if sid is None:
@@ -37,7 +41,6 @@ def main():
         hints = c.get("hints") or {}
         uniq = c.get("unique") or None
         out[str(sid)] = {
-            "charId": c.get("char_id"),
             "name": char,
             "title": title,
             "rarity": c.get("rarity"),  # 1 R, 2 SR, 3 SSR
@@ -50,6 +53,9 @@ def main():
             "eventSkills": c.get("event_skills") or [],
             # EN/global release date (falsy = not yet on global).
             "releaseEn": c.get("release_en"),
+        }
+        eff[str(sid)] = {
+            "charId": c.get("char_id"),
             # [effect id, Lv1, Lv5, Lv10, ..., Lv50] (-1 = unchanged from the previous level)
             "effects": c.get("effects") or [],
             # unique effect: unlocks at `level`
@@ -57,9 +63,10 @@ def main():
             if uniq
             else None,
         }
+    json.dump(out, open(OUT, "w", encoding="utf-8", newline="\n"), ensure_ascii=False, indent=0)
     # one card per line: compact, yet diffs stay readable
-    with open(OUT, "w", encoding="utf-8") as f:
-        lines = [f"{json.dumps(k)}:{json.dumps(v, ensure_ascii=False, separators=(',', ':'))}" for k, v in out.items()]
+    with open(OUT_EFF, "w", encoding="utf-8", newline="\n") as f:
+        lines = [f"{json.dumps(k)}:{json.dumps(v, separators=(',', ':'))}" for k, v in eff.items()]
         f.write("{\n" + ",\n".join(lines) + "\n}\n")
     print(f"wrote {len(out)} support cards -> {OUT}")
 
@@ -78,7 +85,7 @@ def main():
             if c.get("char_id") in linked and c.get("type") in ("friend", "group") and c.get("release_en")
         ]
         scenarios.append({"id": sc["id"], "name": sc.get("name_en") or sc.get("name_ja"), "linkedChars": linked, "cards": sc_cards})
-    json.dump(scenarios, open(OUT_SCEN, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+    json.dump(scenarios, open(OUT_SCEN, "w", encoding="utf-8", newline="\n"), ensure_ascii=False, indent=1)
     print(f"wrote {len(scenarios)} Global scenarios -> {OUT_SCEN}")
     # show a couple we know appear in the captured data
     for sid in ("30010", "30036", "30086"):
