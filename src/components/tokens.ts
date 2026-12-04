@@ -28,6 +28,7 @@ export const ICON = {
   download: 'M12 3v12m0 0 4-4m-4 4-4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2',
   upload: 'M12 21V9m0 0 4 4m-4-4-4 4M4 7V5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v2',
   menu: 'M4 6h16M4 12h16M4 18h16',
+  cards: 'M8 4h11a1 1 0 0 1 1 1v13M5 7h10a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1Z',
 }
 export const KIND_LABEL: Record<Kind, string> = { unique: 'Unique', gold: 'Gold', evolved: 'Pink', white: 'White' }
 export const KIND_TEXT: Record<Kind, string> = {

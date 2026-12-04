@@ -1,0 +1,59 @@
+[
+ {
+  "id": 1,
+  "name": "URA Finale",
+  "linkedChars": [
+   9004
+  ],
+  "cards": [
+   10022,
+   20021
+  ]
+ },
+ {
+  "id": 2,
+  "name": "Unity Cup",
+  "linkedChars": [
+   1010,
+   1030,
+   1052,
+   1056,
+   9006
+  ],
+  "cards": [
+   10060,
+   30036
+  ]
+ },
+ {
+  "id": 4,
+  "name": "Trackblazer",
+  "linkedChars": [],
+  "cards": []
+ },
+ {
+  "id": 3,
+  "name": "Grand Concert",
+  "linkedChars": [
+   1046,
+   1032,
+   1002,
+   1026,
+   9008
+  ],
+  "cards": [
+   10083,
+   30052
+  ]
+ },
+ {
+  "id": 5,
+  "name": "Grandmasters",
+  "linkedChars": [
+   9040
+  ],
+  "cards": [
+   30137
+  ]
+ }
+]

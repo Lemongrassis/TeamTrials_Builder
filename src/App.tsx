@@ -1,17 +1,19 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type { Card, Grade } from './types'
+import type { Card, Grade, SupportCard } from './types'
 import { useGameData } from './data/useGameData'
-import { parseUmadump } from './data/umadump'
+import { parseSupportDump, parseUmadump } from './data/umadump'
+import { applySupportDump } from './data/importSupports'
 import { exportRoster, useRoster, type RosterExport } from './state/store'
 import { currentScenario, witCheck } from './scoring/value'
 import { Roster } from './components/Roster'
 import { Teams } from './components/Teams'
 import { Rankings } from './components/Rankings'
 import { Skills } from './components/Skills'
+import { Supports } from './components/Supports'
 import { Icon, Popover, Segmented, Toggle } from './components/ui'
 import { ICON, btn, pct } from './components/tokens'
 
-type Tab = 'teams' | 'roster' | 'skills' | 'rankings'
+type Tab = 'teams' | 'roster' | 'supports' | 'skills' | 'rankings'
 
 const REPO_URL = 'https://github.com/DualChimerra/TeamTrials_Builder'
 const KOFI_URL = 'https://ko-fi.com/dualchimerra'
@@ -30,6 +32,11 @@ const PAGES: Record<Tab, { label: string; title: string; sub: string }> = {
     title: 'Roster',
     sub: 'Mark the horses on your account with their stars and potential level — both change which skills they bring.',
   },
+  supports: {
+    label: 'Supports',
+    title: 'Support cards',
+    sub: 'Your support cards with their limit breaks, and the cards your friends lend. The deck builder (Deck button on a horse in Teams) picks from these.',
+  },
   skills: {
     label: 'Skills',
     title: 'Skills',
@@ -42,7 +49,7 @@ const PAGES: Record<Tab, { label: string; title: string; sub: string }> = {
   },
 }
 
-function SettingsPanel({ cards, onClose }: { cards: Card[]; onClose: () => void }) {
+function SettingsPanel({ cards, supports, onClose }: { cards: Card[]; supports: Record<string, SupportCard>; onClose: () => void }) {
   const settings = useRoster((s) => s.settings)
   const update = useRoster((s) => s.updateSettings)
   const importData = useRoster((s) => s.importData)
@@ -89,12 +96,19 @@ function SettingsPanel({ cards, onClose }: { cards: Card[]; onClose: () => void 
         const json: unknown = JSON.parse(txt)
         const dump = parseUmadump(json)
         if (dump) return importUmadump(dump)
+        const sdump = parseSupportDump(json)
+        if (sdump) {
+          const msg = applySupportDump(sdump, supports)
+          onClose()
+          if (msg) alert(msg)
+          return
+        }
         const data = json as RosterExport
-        if (!data || typeof data !== 'object' || (!data.owned && !data.overrides && !data.custom && !data.settings)) throw new Error('Not a roster file')
+        if (!data || typeof data !== 'object' || (!data.owned && !data.overrides && !data.custom && !data.settings && !data.supports)) throw new Error('Not a roster file')
         importData(data)
         onClose()
       })
-      .catch(() => alert('Could not import: the file is neither a roster backup nor a umadump card_data.json / trained_chara_data.json.'))
+      .catch(() => alert('Could not import: the file is neither a roster backup nor a umadump card_data.json / trained_chara_data.json / support_card_data.json / friend_data.json.'))
   }
 
   const section = 'space-y-3 border-t border-border px-4 py-4 first:border-0'
@@ -155,7 +169,8 @@ function SettingsPanel({ cards, onClose }: { cards: Card[]; onClose: () => void 
           <input ref={fileInput} type="file" accept="application/json,.json" className="hidden" onChange={handleImport} />
         </div>
         <div className="text-[11.5px] leading-snug text-faint">
-          Import also reads umadump <code>card_data.json</code> (owned horses, ★, potential) and <code>trained_chara_data.json</code>.
+          Import also reads umadump <code>card_data.json</code> (owned horses, ★, potential), <code>trained_chara_data.json</code>,{' '}
+          <code>support_card_data.json</code> (support cards, limit breaks) and <code>friend_data.json</code> (friends&apos; lendable cards).
         </div>
         <button onClick={() => confirm('Reset your whole roster?') && reset()} className="text-[12.5px] text-bad hover:underline">
           Reset roster
@@ -173,13 +188,14 @@ export default function App() {
   const theme = useRoster((s) => s.settings.theme)
   const updateSettings = useRoster((s) => s.updateSettings)
   const ownedCount = useMemo(() => Object.values(owned).filter((o) => o.owned).length, [owned])
+  const supportCount = useRoster((s) => Object.keys(s.supports).length)
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme
   }, [theme])
 
   const page = PAGES[tab]
-  const tabs: Tab[] = ['teams', 'roster', 'skills', 'rankings']
+  const tabs: Tab[] = ['teams', 'roster', 'supports', 'skills', 'rankings']
 
   return (
     <div className="min-h-full">
@@ -200,6 +216,7 @@ export default function App() {
               >
                 {PAGES[t].label}
                 {t === 'roster' && ownedCount > 0 && <span className="num rounded-full bg-hover px-1.5 text-[11px] text-muted">{ownedCount}</span>}
+                {t === 'supports' && supportCount > 0 && <span className="num rounded-full bg-hover px-1.5 text-[11px] text-muted">{supportCount}</span>}
                 {tab === t && <span className="absolute inset-x-2 bottom-0 h-[2px] rounded-full bg-primary" />}
               </button>
             ))}
@@ -221,7 +238,7 @@ export default function App() {
               <button onClick={() => setSettingsOpen((v) => !v)} className={btn}>
                 <Icon d={ICON.sliders} /> <span className="hidden sm:inline">Settings</span>
               </button>
-              {settingsOpen && <SettingsPanel cards={data?.cards ?? []} onClose={() => setSettingsOpen(false)} />}
+              {settingsOpen && <SettingsPanel cards={data?.cards ?? []} supports={data?.supports ?? {}} onClose={() => setSettingsOpen(false)} />}
             </div>
           </div>
         </div>
@@ -237,9 +254,11 @@ export default function App() {
         {data && (
           <div key={tab} className="animate-fade-in">
             {tab === 'teams' ? (
-              <Teams cards={data.cards} skills={data.skills} ttMeta={data.ttMeta} />
+              <Teams cards={data.cards} skills={data.skills} ttMeta={data.ttMeta} supports={data.supports} scenarios={data.scenarios} />
             ) : tab === 'rankings' ? (
               <Rankings cards={data.cards} skills={data.skills} ttMeta={data.ttMeta} supports={data.supports} />
+            ) : tab === 'supports' ? (
+              <Supports supports={data.supports} />
             ) : tab === 'skills' ? (
               <Skills skills={data.skills} cards={data.cards} supports={data.supports} values={data.values} />
             ) : (

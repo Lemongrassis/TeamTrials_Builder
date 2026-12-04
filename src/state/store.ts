@@ -1,7 +1,8 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
-import type { Category, Grade, OwnedState, Style } from '../types'
-import type { DumpCard } from '../data/umadump'
+import type { Category, FriendSupport, Grade, OwnedState, OwnedSupport, Style } from '../types'
+import type { DumpCard, DumpFriendSupport, DumpSupport } from '../data/umadump'
+import type { Mix } from '../scoring/deck'
 
 // Manual per-slot override keyed by the slot's auto-assigned running style.
 //  - card:  a chosen cardId, or 'empty' to leave the slot blank (undefined = auto)
@@ -37,6 +38,19 @@ export interface Settings {
   // highlighting them in score order).
   prioritizePopular: boolean
   theme: 'dark' | 'light'
+  // ---- deck builder ----
+  // Scenario the deck is trained in (null = the current Global one).
+  deckScenario: string | null
+  // What a deck card is worth: training power vs. the skills it teaches this horse.
+  deckPriority: 'balanced' | 'stats' | 'skills'
+  // Borrowed card: any Global card at max limit break, or only my imported friends' cards.
+  friendPool: 'any' | 'friends'
+  // Rate my cards at the level they have now (from the dump) instead of the max level for their LB.
+  deckUseLevel: boolean
+  // My own type bounds per race (unset types keep the scenario / race defaults).
+  deckMix: Partial<Record<Category, Partial<Mix>>>
+  // Leave out my cards below this limit break.
+  deckMinLb: number
 }
 
 interface RosterState {
@@ -45,6 +59,9 @@ interface RosterState {
   // Legacy per-slot overrides (migrated into `custom` on first view of Teams).
   overrides: Overrides
   custom: CustomTeams
+  // Support-card inventory (supportId → limit break / level) and friends' lendable cards.
+  supports: Record<number, OwnedSupport>
+  friendSupports: FriendSupport[]
   // actions
   setOwned: (cardId: number, owned: boolean) => void
   setStars: (cardId: number, stars: number) => void
@@ -62,6 +79,10 @@ interface RosterState {
   // every other card is marked not owned (locks and aptitude overrides are kept).
   importOwnedCards: (cards: DumpCard[], replace: boolean) => void
   reset: () => void
+  setSupport: (supportId: number, s: OwnedSupport | null) => void
+  // With `replace`, every card not in the dump is dropped from the inventory.
+  importSupports: (supports: DumpSupport[], replace: boolean) => void
+  setFriendSupports: (friends: DumpFriendSupport[]) => void
 }
 
 // Shape of the JSON produced by exportRoster() / accepted by importData().
@@ -72,6 +93,8 @@ export interface RosterExport {
   overrides?: Overrides
   custom?: CustomTeams
   settings?: Partial<Settings>
+  supports?: Record<number, OwnedSupport>
+  friendSupports?: FriendSupport[]
 }
 
 export const defaultOwnedState = (): OwnedState => ({
@@ -92,12 +115,15 @@ export const useRoster = create<RosterState>()(
       owned: {},
       overrides: {},
       custom: {},
+      supports: {},
+      friendSupports: [],
       settings: {
         includeEvent: false,
         includeEvolutions: true,
         countScenario: false,
         wit: 1200,
-        minAptitude: 'E', requireSurface: true, uniqueAcrossTeams: true, prioritizePopular: false, theme: 'dark' },
+        minAptitude: 'E', requireSurface: true, uniqueAcrossTeams: true, prioritizePopular: false, theme: 'dark',
+        deckScenario: null, deckPriority: 'balanced', friendPool: 'any', deckUseLevel: false, deckMix: {}, deckMinLb: 0 },
 
       setOwned: (cardId, owned) =>
         set((s) => ({ owned: { ...s.owned, [cardId]: { ...ensure(s.owned, cardId), owned } } })),
@@ -164,6 +190,8 @@ export const useRoster = create<RosterState>()(
           overrides: data.overrides ?? s.overrides,
           custom: data.custom ?? (data.overrides ? {} : s.custom),
           settings: data.settings ? { ...s.settings, ...data.settings } : s.settings,
+          supports: data.supports ?? s.supports,
+          friendSupports: data.friendSupports ?? s.friendSupports,
         })),
 
       importOwnedCards: (cards, replace) =>
@@ -183,6 +211,23 @@ export const useRoster = create<RosterState>()(
         }),
 
       reset: () => set({ owned: {}, overrides: {}, custom: {} }),
+
+      setSupport: (supportId, sup) =>
+        set((s) => {
+          const supports = { ...s.supports }
+          if (sup) supports[supportId] = sup
+          else delete supports[supportId]
+          return { supports }
+        }),
+
+      importSupports: (list, replace) =>
+        set((s) => {
+          const supports: Record<number, OwnedSupport> = replace ? {} : { ...s.supports }
+          for (const c of list) supports[c.supportId] = { lb: c.lb, level: c.level }
+          return { supports }
+        }),
+
+      setFriendSupports: (friends) => set({ friendSupports: friends }),
     }),
     {
       name: 'uma-tt-builder-v1',
@@ -200,6 +245,8 @@ export const useRoster = create<RosterState>()(
           ...current,
           ...p,
           custom: p.custom ?? {},
+          supports: p.supports ?? {},
+          friendSupports: p.friendSupports ?? [],
           settings: { ...current.settings, ...(p.settings ?? {}) },
         }
       },
@@ -210,5 +257,5 @@ export const useRoster = create<RosterState>()(
 // Snapshot of the roster suitable for download as a JSON backup.
 export function exportRoster(): RosterExport {
   const s = useRoster.getState()
-  return { app: 'uma-tt-builder', version: 1, owned: s.owned, custom: s.custom, settings: s.settings }
+  return { app: 'uma-tt-builder', version: 1, owned: s.owned, custom: s.custom, settings: s.settings, supports: s.supports, friendSupports: s.friendSupports }
 }

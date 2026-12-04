@@ -1,4 +1,4 @@
-import type { Card, Dataset, Skill, SupportCard, TtMeta, TtValues } from '../types'
+import type { Card, Dataset, ScenarioInfo, Skill, SupportCard, TtMeta, TtValues } from '../types'
 import { setValues } from '../scoring/value'
 
 const base = import.meta.env.BASE_URL
@@ -15,6 +15,7 @@ export interface GameData {
   ttMeta: TtMeta | null
   supports: Record<string, SupportCard>
   values: TtValues | null
+  scenarios: ScenarioInfo[]
 }
 
 let cache: Promise<GameData> | null = null
@@ -37,13 +38,14 @@ export function loadGameData(): Promise<GameData> {
     const ds: Dataset = await dsRes.json()
     const skills: Record<string, Skill> = await skRes.json()
     // Optional files: the app still works without them (scores are 0 without tt_values).
-    const [ttMeta, supports, values] = await Promise.all([
+    const [ttMeta, supports, values, scenarios] = await Promise.all([
       optional<TtMeta>('tt_meta.json'),
       optional<Record<string, SupportCard>>('supports.json'),
       optional<TtValues>('tt_values.json'),
+      optional<ScenarioInfo[]>('scenarios.json'),
     ])
     setValues(values)
-    return { cards: ds.cards, skills, version: ds.version, ttMeta, supports: supports ?? {}, values }
+    return { cards: ds.cards, skills, version: ds.version, ttMeta, supports: supports ?? {}, values, scenarios: scenarios ?? [] }
   })()
   return cache
 }

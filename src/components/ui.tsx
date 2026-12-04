@@ -241,3 +241,23 @@ export function Popover({
     </>
   )
 }
+
+// Centered dialog over a dimmed page (portalled to <body>).
+export function Modal({ onClose, children, className = '' }: { onClose: () => void; children: ReactNode; className?: string }) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
+    window.addEventListener('keydown', onKey)
+    const prev = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      document.body.style.overflow = prev
+    }
+  }, [onClose])
+  return createPortal(
+    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/50 p-3 backdrop-blur-[2px] md:p-8" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div className={`animate-fade-in relative w-full rounded-2xl border border-border-strong bg-bg shadow-2xl shadow-black/40 ${className}`}>{children}</div>
+    </div>,
+    document.body,
+  )
+}
