@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { Card, Category, OwnedState, Skill, Style, TtMeta } from '../types'
+import type { Card, Category, OwnedState, ScenarioInfo, Skill, Style, SupportCard, TtMeta } from '../types'
 import { CATEGORIES, CATEGORY_LABEL, STYLE_LABEL, STYLES } from '../types'
 import { useRoster, defaultOwnedState, type CustomSlot, type Settings } from '../state/store'
 import { aptIssues, buildAllTeams, effectiveApt, gradeRank, scoreOptsFor } from '../scoring/optimizer'
 import { evalCard, TAG_LABEL, type CardEval, type ScoredSkill } from '../scoring/value'
 import { buildMetaIndex, popRank, type MetaIndex } from '../data/meta'
 import { Avatar } from './Avatar'
+import { DeckBuilder } from './DeckBuilder'
 import { GradeBadge, Icon, KindTag, Popover, ScenarioTag, SkillIcon, StyleBadge } from './ui'
 import { ICON, KIND_TEXT, KIND_VAR, btnGhost, fmt, input, pct } from './tokens'
 
@@ -135,6 +136,9 @@ interface PickerCtx {
   metaIndex: MetaIndex
   teamChars: number[] // characters (any costume) already in this team
   elsewhere: Map<number, Category> // charId → the other team that runs this character
+  supports: Record<string, SupportCard>
+  scenarios: ScenarioInfo[]
+  skills: Record<string, Skill>
 }
 
 type PickRow = { card: Card; ev: CardEval; pop?: number; tags: string[]; warn: boolean }
@@ -259,6 +263,7 @@ function SlotCard({ slot, idx, ctx, act, skills, scale }: { slot: DisplaySlot; i
   const [swapOpen, setSwapOpen] = useState(false)
   const [styleOpen, setStyleOpen] = useState(false)
   const [dragOver, setDragOver] = useState(false)
+  const [deckOpen, setDeckOpen] = useState(false)
   const card = slot.card!
   const ev = slot.eval!
   const st = ctx.owned[card.cardId]
@@ -302,6 +307,13 @@ function SlotCard({ slot, idx, ctx, act, skills, scale }: { slot: DisplaySlot; i
           {'★'.repeat(st?.stars ?? 3)} · Pot {st?.potential ?? 5}
         </span>
         <div className="ml-auto flex items-center gap-0.5 opacity-70 transition-opacity group-hover:opacity-100">
+          <button
+            onClick={() => setDeckOpen(true)}
+            className={`${btnGhost} opacity-0 transition-opacity focus:opacity-100 group-hover:opacity-100 max-lg:opacity-100`}
+            title="Pick a support-card deck for this horse"
+          >
+            <Icon d={ICON.cards} className="h-3.5 w-3.5" /> Deck
+          </button>
           <div className="relative">
             <button onClick={() => setSwapOpen((v) => !v)} className={btnGhost} title="Swap horse">
               <Icon d={ICON.swap} className="h-3.5 w-3.5" /> Swap
@@ -314,6 +326,18 @@ function SlotCard({ slot, idx, ctx, act, skills, scale }: { slot: DisplaySlot; i
         </div>
       </div>
       {issues.length > 0 && <div className="mt-1.5 text-[11.5px] text-bad">Below your aptitude floor: {issues.join(', ')}</div>}
+      {deckOpen && (
+        <DeckBuilder
+          horse={card}
+          style={slot.style}
+          category={ctx.category}
+          horseEval={ev}
+          skills={ctx.skills}
+          supports={ctx.supports}
+          scenarios={ctx.scenarios}
+          onClose={() => setDeckOpen(false)}
+        />
+      )}
 
       <div className="mt-3">
         <ValueStrip ev={ev} scale={scale} />
@@ -419,7 +443,7 @@ function padAuto(slots: { card: Card; style: Style }[]): CustomSlot[] {
   return out
 }
 
-export function Teams({ cards, skills, ttMeta }: { cards: Card[]; skills: Record<string, Skill>; ttMeta: TtMeta | null }) {
+export function Teams({ cards, skills, ttMeta, supports, scenarios }: { cards: Card[]; skills: Record<string, Skill>; ttMeta: TtMeta | null; supports: Record<string, SupportCard>; scenarios: ScenarioInfo[] }) {
   const owned = useRoster((s) => s.owned)
   const settings = useRoster((s) => s.settings)
   const overrides = useRoster((s) => s.overrides)
@@ -573,6 +597,9 @@ export function Teams({ cards, skills, ttMeta }: { cards: Card[]; skills: Record
           metaIndex,
           teamChars: team.map((s) => charOf(s.card)).filter((id): id is number => id != null),
           elsewhere,
+          supports,
+          scenarios,
+          skills,
         }
         return (
           <TeamPanel

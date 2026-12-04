@@ -1,7 +1,7 @@
 // Parsers for account dumps produced by umadump (https://github.com/jalbarrang/umadump
 // and its forks) and the older API-capture tools it replaced.
 //
-// Supported shapes:
+// Supported shapes (support cards and friends: see parseSupportDump below):
 //  - card_data.json            → [{ card_id, rarity, talent_level, ... }]  (owned characters)
 //  - API capture               → { data: { card_list: [...] } } / { card_list: [...] }
 //  - trained_chara_data.json / legacy umadump data.json (veteran list)
@@ -64,6 +64,59 @@ export function parseUmadump(json: unknown): ParsedDump | null {
     if (rows.length && rows.every((r) => typeof r.card_id === 'number')) {
       return { kind: 'veterans', cards: dedupe(rows.map((r) => ({ cardId: r.card_id as number }))) }
     }
+  }
+  return null
+}
+
+// ---- Support cards ----
+//  - support_card_data.json → [{ support_card_id, limit_break_count, extra_data: { level } }]
+//    (also wrapped as { support_card_data | support_card_list } / { data: { … } })
+//  - friend_data.json       → { user_info_summary_list: [{ name, user_support_card: { support_card_id, limit_break_count } }] }
+
+export interface DumpSupport {
+  supportId: number
+  lb: number
+  level?: number
+}
+export interface DumpFriendSupport {
+  supportId: number
+  lb: number
+  owner: string
+}
+export type ParsedSupportDump = { kind: 'supports'; supports: DumpSupport[] } | { kind: 'friends'; friends: DumpFriendSupport[] }
+
+const lbOf = (v: unknown) => Math.max(0, Math.min(4, Math.round(Number(v) || 0)))
+
+export function parseSupportDump(json: unknown): ParsedSupportDump | null {
+  const rows = findArray(json, ['support_card_data', 'support_card_list'])
+  if (rows) {
+    const objs = rows.filter(isObj)
+    if (objs.length && objs.every((r) => typeof r.support_card_id === 'number')) {
+      const by = new Map<number, DumpSupport>()
+      for (const r of objs) {
+        const extra = isObj(r.extra_data) ? r.extra_data : {}
+        const lvl = Number(extra.level ?? r.level)
+        const s: DumpSupport = { supportId: r.support_card_id as number, lb: lbOf(r.limit_break_count), level: Number.isFinite(lvl) && lvl > 0 ? lvl : undefined }
+        const prev = by.get(s.supportId)
+        if (!prev || s.lb > prev.lb || (s.lb === prev.lb && (s.level ?? 0) > (prev.level ?? 0))) by.set(s.supportId, s)
+      }
+      return { kind: 'supports', supports: [...by.values()] }
+    }
+  }
+  const root = isObj(json) && isObj(json.data) ? json.data : json
+  if (isObj(root) && Array.isArray(root.user_info_summary_list)) {
+    const friends: DumpFriendSupport[] = []
+    const seen = new Set<string>()
+    for (const u of root.user_info_summary_list.filter(isObj)) {
+      const sc = isObj(u.user_support_card) ? u.user_support_card : null
+      if (!sc || typeof sc.support_card_id !== 'number') continue
+      const owner = typeof u.name === 'string' && u.name ? u.name : String(u.viewer_id ?? 'friend')
+      const key = `${owner}:${sc.support_card_id}`
+      if (seen.has(key)) continue
+      seen.add(key)
+      friends.push({ supportId: sc.support_card_id, lb: lbOf(sc.limit_break_count), owner })
+    }
+    if (friends.length) return { kind: 'friends', friends }
   }
   return null
 }

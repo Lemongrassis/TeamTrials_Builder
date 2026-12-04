@@ -129,8 +129,10 @@ export interface TtCell {
   builds: TtBuildEntry[]
 }
 
-// Support-card name lookup (public/data/supports.json)
+// Support-card lookup (public/data/supports.json)
+export type SupportType = 'speed' | 'stamina' | 'power' | 'guts' | 'intelligence' | 'friend' | 'group'
 export interface SupportCard {
+  charId?: number
   name: string
   title: string
   rarity: number | null // 1 R, 2 SR, 3 SSR
@@ -139,6 +141,28 @@ export interface SupportCard {
   hintSkills?: number[] // skills taught via training hints ("random")
   eventSkills?: number[] // skills from the support's story events ("event")
   releaseEn?: string | null // EN/global release date (falsy = not on global)
+  // [effect id, Lv1, Lv5, Lv10, …, Lv50]; -1 = unchanged from the previous milestone
+  effects?: number[][]
+  unique?: { level: number; effects: [number, number][] } | null
+}
+
+// Global scenarios, oldest first (public/data/scenarios.json)
+export interface ScenarioInfo {
+  id: number
+  name: string
+  linkedChars: number[]
+  cards: number[] // the scenario's own friend / group support cards
+}
+
+// ---- Support-card inventory (persisted) ----
+export interface OwnedSupport {
+  lb: number // limit breaks 0-4
+  level?: number // current level, when known from a dump
+}
+export interface FriendSupport {
+  supportId: number
+  lb: number
+  owner: string
 }
 export interface TtMeta {
   teams: number
