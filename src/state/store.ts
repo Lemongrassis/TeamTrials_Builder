@@ -51,6 +51,8 @@ export interface Settings {
   deckMix: Partial<Record<Category, Partial<Mix>>>
   // Leave out my cards below this limit break.
   deckMinLb: number
+  // Deck window: show a card's skills only from this fire chance (%) up. Display only.
+  deckMinChance: number
 }
 
 interface RosterState {
@@ -123,7 +125,7 @@ export const useRoster = create<RosterState>()(
         countScenario: false,
         wit: 1200,
         minAptitude: 'E', requireSurface: true, uniqueAcrossTeams: true, prioritizePopular: false, theme: 'dark',
-        deckScenario: null, deckPriority: 'balanced', friendPool: 'any', deckUseLevel: false, deckMix: {}, deckMinLb: 0 },
+        deckScenario: null, deckPriority: 'balanced', friendPool: 'any', deckUseLevel: false, deckMix: {}, deckMinLb: 0, deckMinChance: 0 },
 
       setOwned: (cardId, owned) =>
         set((s) => ({ owned: { ...s.owned, [cardId]: { ...ensure(s.owned, cardId), owned } } })),

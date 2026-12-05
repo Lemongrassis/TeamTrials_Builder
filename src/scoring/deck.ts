@@ -151,6 +151,13 @@ const mixKey = (t: SupportType | null | undefined): keyof Mix => (t && (STAT_TYP
 export interface SkillGain {
   skillId: number
   value: number // expected points per race if learned (over what the horse already has)
+  chance: number // 0..1, chance it fires for this style and race
+}
+// A skill the card can teach that doesn't count for this horse here, and why.
+export type SkipReason = 'no-fire' | 'owned' | 'scenario'
+export interface SkippedSkill {
+  skillId: number
+  reason: SkipReason
 }
 export interface DeckCtx {
   horse: Card
@@ -176,26 +183,35 @@ function teachChance(sup: SupportCard, fromEvent: boolean, level: number): numbe
   return Math.min(0.9, (3 / n) * (1 + freq / 200))
 }
 
-function skillGains(sup: SupportCard, level: number, ctx: DeckCtx, owned: Map<number, number>): { gain: SkillGain; p: number }[] {
+function skillGains(
+  sup: SupportCard,
+  level: number,
+  ctx: DeckCtx,
+  owned: Map<number, number>,
+): { gains: { gain: SkillGain; p: number }[]; skipped: SkippedSkill[] } {
   const out = new Map<number, { gain: SkillGain; p: number }>()
+  const skipped = new Map<number, SkippedSkill>()
   const wc = witCheck(ctx.wit)
   const add = (id: number, fromEvent: boolean) => {
     const sk = ctx.skills[String(id)]
     if (!sk) return
     const kind = kindOf(sk)
     if (kind !== 'white' && kind !== 'gold') return
-    if (!ctx.countScenario && isCurrentScenario(id)) return
+    const skip = (reason: SkipReason) => !skipped.has(id) && skipped.set(id, { skillId: id, reason })
+    if (!ctx.countScenario && isCurrentScenario(id)) return skip('scenario')
     const ch = chanceOf(id, ctx.style, ctx.category)
-    if (ch <= 0) return
+    if (ch <= 0) return skip('no-fire')
     const v = POINTS[kind] * ch * (skillValue(id)?.pas ? 1 : wc) - (owned.get(fam(id)) ?? 0)
-    if (v <= 0) return
+    if (v <= 0) return skip('owned')
     const p = teachChance(sup, fromEvent, level)
     const prev = out.get(fam(id))
-    if (!prev || v * p > prev.gain.value * prev.p) out.set(fam(id), { gain: { skillId: id, value: v }, p })
+    if (!prev || v * p > prev.gain.value * prev.p) out.set(fam(id), { gain: { skillId: id, value: v, chance: ch }, p })
   }
   for (const id of sup.eventSkills ?? []) add(id, true)
   for (const id of sup.hintSkills ?? []) add(id, false)
-  return [...out.values()]
+  const gains = [...out.values()]
+  const counted = new Set(gains.map((g) => g.gain.skillId))
+  return { gains, skipped: [...skipped.values()].filter((x) => !counted.has(x.skillId)) }
 }
 
 // ---- deck items ----
@@ -211,6 +227,7 @@ export interface DeckItem {
   scenarioCard: boolean
   train: number // training score
   gains: { gain: SkillGain; p: number }[]
+  skipped: SkippedSkill[] // skills it teaches that don't count for this horse here
 }
 
 export interface Pools {
@@ -255,7 +272,7 @@ export function buildPools(input: PoolInput, ctx: DeckCtx): Pools {
       level,
       scenarioCard: scen.has(id),
       train: trainScore(sup, level, ctx.category, ctx.scenario),
-      gains: skillGains(sup, level, ctx, owned),
+      ...skillGains(sup, level, ctx, owned),
     }
   }
   const own: DeckItem[] = []
