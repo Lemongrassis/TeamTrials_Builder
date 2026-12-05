@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import type { Card, Category, ScenarioInfo, Skill, Style, SupportCard, SupportType } from '../types'
 import { CATEGORY_LABEL, STYLE_LABEL } from '../types'
 import { useRoster } from '../state/store'
-import { currentScenario, kindOf, type CardEval } from '../scoring/value'
+import { chanceOf, currentScenario, kindOf, type CardEval } from '../scoring/value'
 import {
   SUPPORT_TYPES,
   TYPE_COLOR,
@@ -19,6 +19,7 @@ import {
   type Mix,
   type MixKey,
   type Replacement,
+  type SkipReason,
 } from '../scoring/deck'
 import { Avatar } from './Avatar'
 import { LbPips, SupportThumb, TypeBadge } from './Supports'
@@ -50,22 +51,46 @@ function SourceTag({ it }: { it: DeckItem }) {
   return <span className="rounded-[5px] bg-hover px-1.5 text-[10.5px] text-muted">Mine</span>
 }
 
-function SkillChips({ it, skills, limit = 4 }: { it: DeckItem; skills: Record<string, Skill>; limit?: number }) {
-  const g = [...it.gains].sort((a, b) => b.gain.value * b.p - a.gain.value * a.p)
-  if (!g.length) return <div className="text-[11.5px] text-faint">No new skill that fires for this horse here.</div>
+const SKIP_TEXT: Record<SkipReason, string> = {
+  'no-fire': "doesn't fire in this race / style",
+  owned: 'the horse already has it',
+  scenario: 'current scenario skill (not counted)',
+}
+
+// Every skill a card can teach this horse: counted ones with their fire chance (from the
+// display threshold up), then — on demand — the ones that don't count here and why.
+function SkillChips({ it, skills, limit }: { it: DeckItem; skills: Record<string, Skill>; limit?: number }) {
+  const minChance = useRoster((s) => s.settings.deckMinChance ?? 0) / 100
+  const [more, setMore] = useState(false)
+  const all = [...it.gains].sort((a, b) => b.gain.value * b.p - a.gain.value * a.p)
+  const shown = all.filter((g) => g.gain.chance >= minChance)
+  const below = all.length - shown.length
+  const visible = limit && !more ? shown.slice(0, limit) : shown
+  const hidden = shown.length - visible.length
+  const chip = (id: number, title: string, right: string | null, faded = false) => {
+    const sk = skills[String(id)]
+    const kind = sk ? kindOf(sk) : null
+    return (
+      <span key={id} className={`inline-flex min-w-0 items-center gap-1 text-[11.5px] ${faded ? 'opacity-55' : ''}`} title={title}>
+        {sk && <SkillIcon iconid={sk.iconid} size={14} />}
+        <span className={`max-w-[9.5rem] truncate ${kind && !faded ? KIND_TEXT[kind] : 'text-muted'}`}>{sk?.name ?? id}</span>
+        {right && <span className="num text-[10.5px] text-faint">{right}</span>}
+      </span>
+    )
+  }
   return (
-    <div className="flex flex-wrap gap-x-2.5 gap-y-0.5">
-      {g.slice(0, limit).map(({ gain, p }) => {
-        const sk = skills[String(gain.skillId)]
-        const kind = sk ? kindOf(sk) : null
-        return (
-          <span key={gain.skillId} className="inline-flex min-w-0 items-center gap-1 text-[11.5px]" title={`${sk?.name} · ${fmt(gain.value)} pts if learned · ${pct(p)} chance this card teaches it`}>
-            {sk && <SkillIcon iconid={sk.iconid} size={14} />}
-            <span className={`max-w-[9.5rem] truncate ${kind ? KIND_TEXT[kind] : 'text-text'}`}>{sk?.name ?? gain.skillId}</span>
-          </span>
-        )
-      })}
-      {g.length > limit && <span className="text-[11px] text-faint">+{g.length - limit}</span>}
+    <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
+      {!all.length && !more && <span className="text-[11.5px] text-faint">No new skill that fires for this horse here.</span>}
+      {visible.map(({ gain, p }) =>
+        chip(gain.skillId, `${skills[String(gain.skillId)]?.name} · fires ${pct(gain.chance)} · ${fmt(gain.value)} pts if learned · ${pct(p)} chance this card teaches it`, pct(gain.chance)),
+      )}
+      {more && all.filter((g) => g.gain.chance < minChance).map(({ gain }) => chip(gain.skillId, `Below your ${pct(minChance)} display threshold · fires ${pct(gain.chance)}`, pct(gain.chance), true))}
+      {more && it.skipped.map((x) => chip(x.skillId, `${skills[String(x.skillId)]?.name} · not counted: ${SKIP_TEXT[x.reason]}`, x.reason === 'no-fire' ? '0%' : x.reason === 'owned' ? 'has' : 'scen.', true))}
+      {(hidden > 0 || below > 0 || it.skipped.length > 0) && (
+        <button onClick={() => setMore((v) => !v)} className="text-[11px] text-faint hover:text-text">
+          {more ? 'less' : [hidden > 0 && `+${hidden}`, below > 0 && `${below} below ${pct(minChance)}`, it.skipped.length > 0 && `${it.skipped.length} not counted`].filter(Boolean).join(' · ')}
+        </button>
+      )}
     </div>
   )
 }
@@ -218,6 +243,14 @@ function DeckRules({ category, scenario }: { category: Category; scenario: strin
         <div className="flex items-center gap-2 text-[12.5px] text-muted" title="My cards below this limit break are left out">
           Min limit break
           <Segmented value={settings.deckMinLb ?? 0} onChange={(v) => update({ deckMinLb: v })} options={LB_OPTIONS} />
+        </div>
+        <div className="flex items-center gap-2 text-[12.5px] text-muted" title="Show a card's skills only if they fire at least this often in this race and style (display only — the deck value still counts every skill by its chance)">
+          Show skills from
+          <Segmented
+            value={settings.deckMinChance ?? 0}
+            onChange={(v) => update({ deckMinChance: v })}
+            options={[0, 50, 75, 90].map((v) => ({ value: v, label: v ? `${v}%` : 'All' }))}
+          />
         </div>
         {edited && (
           <button onClick={() => update({ deckMix: { ...settings.deckMix, [category]: {} } })} className={`${btnGhost} ml-auto`}>
@@ -437,7 +470,7 @@ export function DeckBuilder({ horse, style, category, horseEval, skills, support
                     </div>
                   </div>
                   <div className="mt-2">
-                    <SkillChips it={it} skills={skills} />
+                    <SkillChips it={it} skills={skills} limit={6} />
                   </div>
                   <div className="mt-2 flex items-center gap-2">
                     <span className="num text-[11.5px] text-faint" title="Expected points from the skills this card can teach, on its own">
@@ -485,17 +518,21 @@ export function DeckBuilder({ horse, style, category, horseEval, skills, support
             <div className="text-[12.5px] text-faint">None that fire for this horse in this race and style.</div>
           ) : (
             <div className="grid grid-cols-1 gap-x-6 gap-y-1 sm:grid-cols-2 lg:grid-cols-3">
-              {ev.skills.slice(0, 24).map((s) => {
+              {ev.skills.filter((s) => chanceOf(s.skillId, style, category) * 100 >= (settings.deckMinChance ?? 0)).map((s) => {
                 const sk = skills[String(s.skillId)]
                 const kind = sk ? kindOf(sk) : null
+                const fires = chanceOf(s.skillId, style, category)
                 return (
                   <div key={s.skillId} className="flex h-6 items-center gap-2">
                     {sk && <SkillIcon iconid={sk.iconid} size={16} />}
                     <span className={`min-w-0 flex-1 truncate text-[12.5px] ${kind ? KIND_TEXT[kind] : ''}`} title={sk?.name}>
                       {sk?.name ?? s.skillId}
                     </span>
+                    <span className="num text-[11.5px] text-faint" title="Chance it fires in this race and style">
+                      {pct(fires)}
+                    </span>
                     <span className="num text-[11.5px] text-faint" title="Chance the deck teaches it">
-                      {pct(s.p)}
+                      learn {pct(s.p)}
                     </span>
                     <span className="num w-10 text-right text-[12px] text-muted" title="Expected points per race if learned">
                       {fmt(s.value)}
