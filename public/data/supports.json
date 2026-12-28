@@ -8011,7 +8011,7 @@
 201652,
 200462
 ],
-"releaseEn": null
+"releaseEn": "2026-12-27"
 },
 "30139": {
 "name": "Mejiro McQueen",
@@ -8036,7 +8036,7 @@
 202581,
 200532
 ],
-"releaseEn": null
+"releaseEn": "2026-12-27"
 },
 "30140": {
 "name": "Tokai Teio",
@@ -8058,7 +8058,7 @@
 201131,
 201312
 ],
-"releaseEn": null
+"releaseEn": "2026-12-27"
 },
 "30141": {
 "name": "Mihono Bourbon",
@@ -12481,6 +12481,99 @@
 ],
 "eventSkills": [
 200973
+],
+"releaseEn": null
+},
+"30329": {
+"name": "Katsuragi Ace",
+"title": "",
+"rarity": 3,
+"type": "stamina",
+"urlName": "30329-katsuragi-ace",
+"hintSkills": [
+200722,
+201102,
+201112,
+202602,
+202652,
+202692,
+202742,
+203052,
+203432,
+203642,
+204042,
+204222,
+204472,
+204692,
+204722,
+204842
+],
+"eventSkills": [
+201591,
+203381,
+203382,
+204841,
+203391,
+203392,
+203141,
+203142,
+201601
+],
+"releaseEn": null
+},
+"30330": {
+"name": "Mejiro Bright",
+"title": "",
+"rarity": 3,
+"type": "intelligence",
+"urlName": "30330-mejiro-bright",
+"hintSkills": [
+200382,
+201591,
+201611,
+202552,
+202722,
+203362,
+203512,
+203662,
+204122,
+204792,
+204853,
+204863,
+204902
+],
+"eventSkills": [
+202662,
+204222,
+202721,
+203511,
+203661,
+204901,
+200742
+],
+"releaseEn": null
+},
+"30331": {
+"name": "Tsurumaru Tsuyoshi",
+"title": "",
+"rarity": 3,
+"type": "intelligence",
+"urlName": "30331-tsurumaru-tsuyoshi",
+"hintSkills": [
+200462,
+200512,
+201661,
+202032,
+202172,
+202792,
+202802,
+203032,
+203472,
+204812
+],
+"eventSkills": [
+203031,
+201402
 ],
 "releaseEn": null
 }
